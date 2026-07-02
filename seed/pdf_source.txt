@@ -1,0 +1,13 @@
+Record_id: P-3001
+Party: Blue Yonder Airlines
+Amount: 16800
+Currency: USD
+Issued: 2026-05-03
+Effective: 2026-06-03
+Description: Scanned settlement statement for airline catering
+
+Record_id: P-3002
+Party: Trey Research
+Currency: USD
+Issued: 2026-05-14
+Description: Scanned settlement with amount omitted on the scan

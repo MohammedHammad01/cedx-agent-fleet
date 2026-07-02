@@ -1,0 +1,67 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "CEDX Audit Bundle",
+  "type": "object",
+  "required": ["case_id", "run_id", "summary", "events", "agent_traces"],
+  "properties": {
+    "case_id": {"type": "string", "const": "CEDX-966BBB"},
+    "run_id": {"type": "string"},
+    "amendment": {
+      "type": "object",
+      "required": ["second_approver_role", "threshold"],
+      "properties": {
+        "second_approver_role": {"type": "string"},
+        "threshold": {"type": "number"}
+      }
+    },
+    "summary": {
+      "type": "object",
+      "required": ["records", "delivered", "exceptions", "total_cost_usd"],
+      "properties": {
+        "records": {"type": "integer"},
+        "delivered": {"type": "integer"},
+        "exceptions": {"type": "integer"},
+        "total_cost_usd": {"type": "number"},
+        "p95_latency_ms": {"type": "number"}
+      }
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["seq", "event_id", "run_id", "actor", "action", "timestamp"],
+        "properties": {
+          "seq": {"type": "integer"},
+          "event_id": {"type": "string"},
+          "run_id": {"type": "string"},
+          "record_id": {"type": ["string", "null"]},
+          "actor": {"type": "string"},
+          "action": {"type": "string"},
+          "timestamp": {"type": "string"},
+          "payload": {"type": "object"}
+        }
+      }
+    },
+    "agent_traces": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["trace_id", "run_id", "agent", "model", "prompt_version", "status"],
+        "properties": {
+          "trace_id": {"type": "string"},
+          "run_id": {"type": "string"},
+          "record_id": {"type": ["string", "null"]},
+          "agent": {"type": "string", "enum": ["orchestrator", "worker", "verifier", "router", "narrator"]},
+          "model": {"type": "string"},
+          "prompt_version": {"type": "string"},
+          "status": {"type": "string"},
+          "tokens_in": {"type": "integer"},
+          "tokens_out": {"type": "integer"},
+          "cost_usd": {"type": "number"},
+          "latency_ms": {"type": "number"},
+          "transcript_id": {"type": ["string", "null"]}
+        }
+      }
+    }
+  }
+}

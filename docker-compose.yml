@@ -1,0 +1,21 @@
+services:
+  cedx:
+    build: .
+    container_name: cedx-agent-fleet
+    ports:
+      - "8000:8000"
+    environment:
+      # Default is fully offline + deterministic so `docker compose up` just works.
+      CEDX_LLM_MODE: ${CEDX_LLM_MODE:-deterministic}
+      CEDX_LLM_PROVIDER: ${CEDX_LLM_PROVIDER:-gemini}
+      CEDX_GEMINI_API_KEY: ${CEDX_GEMINI_API_KEY:-}
+      CEDX_OPENAI_API_KEY: ${CEDX_OPENAI_API_KEY:-}
+      CEDX_ANTHROPIC_API_KEY: ${CEDX_ANTHROPIC_API_KEY:-}
+      CEDX_DATABASE_URL: sqlite:////app/data/cedx.db
+    volumes:
+      - ./out:/app/out
+      - ./transcripts:/app/transcripts
+      - cedx-data:/app/data
+
+volumes:
+  cedx-data:
