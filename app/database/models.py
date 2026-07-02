@@ -37,12 +37,13 @@ class PipelineRun(Base):
 
 class RawRecord(Base):
     __tablename__ = "raw_records"
-    __table_args__ = (UniqueConstraint("run_id", "record_id", name="uq_raw_run_record"),)
+    __table_args__ = (UniqueConstraint("run_id", "record_id", "version", name="uq_raw_run_record_ver"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     run_id: Mapped[str] = mapped_column(String, index=True)
     record_id: Mapped[str] = mapped_column(String, index=True)
-    source_type: Mapped[str] = mapped_column(String)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    source_format: Mapped[str] = mapped_column(String)
     source_hash: Mapped[str] = mapped_column(String, index=True)
     raw: Mapped[dict] = mapped_column(JSON)
     ingested_at: Mapped[str] = mapped_column(String)

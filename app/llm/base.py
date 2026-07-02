@@ -33,13 +33,14 @@ class LLMResponse(BaseModel):
 
 # Per-1K-token USD pricing (illustrative; centralised so cost is auditable).
 MODEL_PRICING: dict[str, tuple[float, float]] = {
-    # model: (input_per_1k, output_per_1k)
-    "gemini-1.5-flash": (0.00035, 0.00105),
-    "gemini-1.5-pro": (0.00350, 0.01050),
+    # model: (input_per_1k, output_per_1k) — cheap tier first
     "gpt-4o-mini": (0.00015, 0.00060),
+    "claude-3-5-haiku": (0.00080, 0.00400),
+    "gemini-1.5-flash": (0.00035, 0.00105),
+    # strong tier
     "gpt-4o": (0.00250, 0.01000),
-    "claude-haiku-4-5-20251001": (0.00100, 0.00500),
-    "claude-opus-4-8": (0.01500, 0.07500),
+    "claude-3-5-sonnet": (0.00300, 0.01500),
+    "gemini-1.5-pro": (0.00350, 0.01050),
     "deterministic": (0.0, 0.0),
 }
 

@@ -8,7 +8,6 @@ from __future__ import annotations
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.contracts.agents import AgentTrace
 from app.contracts.audit import AuditEvent
 from app.contracts.records import NormalizedRecord, RecordInput
 from app.database.models import (
@@ -49,20 +48,23 @@ class RawRecordRepository:
         self._s = session
 
     def upsert(self, run_id: str, rec: RecordInput) -> None:
-        """Idempotent by (run_id, record_id) — re-ingesting the same feed is safe."""
+        """Idempotent by (run_id, id, version) — re-ingesting the same feed is safe."""
         existing = self._s.execute(
-            select(RawRecord).where(RawRecord.run_id == run_id, RawRecord.record_id == rec.record_id)
+            select(RawRecord).where(
+                RawRecord.run_id == run_id, RawRecord.record_id == rec.id, RawRecord.version == rec.version
+            )
         ).scalar_one_or_none()
         if existing:
-            existing.source_hash = rec.source_hash
+            existing.source_hash = rec.source_version_hash
             existing.raw = rec.raw
             return
         self._s.add(
             RawRecord(
                 run_id=run_id,
-                record_id=rec.record_id,
-                source_type=rec.source_type.value,
-                source_hash=rec.source_hash,
+                record_id=rec.id,
+                version=rec.version,
+                source_format=rec.source_format.value,
+                source_hash=rec.source_version_hash,
                 raw=rec.raw,
                 ingested_at=rec.ingested_at,
             )
@@ -158,24 +160,8 @@ class TraceRepository:
     def __init__(self, session: Session) -> None:
         self._s = session
 
-    def append(self, trace: AgentTrace) -> None:
-        self._s.add(
-            AgentTraceRow(
-                trace_id=trace.trace_id,
-                run_id=trace.run_id,
-                record_id=trace.record_id,
-                agent=trace.agent.value,
-                model=trace.model,
-                prompt_version=trace.prompt_version,
-                status=trace.status,
-                tokens_in=trace.tokens_in,
-                tokens_out=trace.tokens_out,
-                cost_usd=trace.cost_usd,
-                latency_ms=trace.latency_ms,
-                transcript_id=trace.transcript_id,
-                detail=trace.detail,
-            )
-        )
+    def append(self, **fields) -> None:
+        self._s.add(AgentTraceRow(**fields))
 
     def list_for_run(self, run_id: str) -> list[AgentTraceRow]:
         return list(self._s.execute(select(AgentTraceRow).where(AgentTraceRow.run_id == run_id)).scalars())
@@ -186,6 +172,13 @@ class TranscriptRepository:
         self._s = session
 
     def save(self, **kwargs) -> None:
+        tid = kwargs.get("transcript_id")
+        if tid:
+            existing = self._s.execute(
+                select(Transcript).where(Transcript.transcript_id == tid)
+            ).scalars().first()
+            if existing:  # identical content across runs — idempotent, skip
+                return
         self._s.add(Transcript(**kwargs))
 
     def find_by_request_hash(self, request_hash: str) -> Transcript | None:

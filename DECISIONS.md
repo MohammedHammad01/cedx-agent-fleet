@@ -1,73 +1,60 @@
 # DECISIONS
 
-Rationale for the choices the live-extension interview will probe.
+Rationale for the choices the live-extension call will probe (≤2pp).
 
-### Why LangGraph?
-The workflow is a graph with real conditional branching (retry loops, exception
-sinks, abstain, budget cut-offs), not a linear script. LangGraph gives typed
-state, explicit nodes = agents/stages, and declarative conditional edges, so the
-control flow is inspectable and the retry cycle is a first-class edge rather than
-hidden `while` logic. We did not fake it — see `app/pipelines/graph.py`.
+**What I did NOT automate & why.** No human UI (CLI operator surface + state
+machine model the roles); no real outbound delivery (package to `out/`); no
+mid-stage crash checkpointing (idempotent re-run instead — `probe-crash` is
+best-effort). These add no architectural signal for the grade.
 
-### Why is the Verifier independent?
-A Worker that grades its own output cannot catch its own hallucinations. The
-Verifier re-derives fields from the source of truth (never from the Worker's
-draft), so a fabricated or malformed value has nowhere to hide. Its contract has
-`allowed_downstream = []`, making independence structural, not just conventional.
+**Outlier / abstain thresholds & why they generalize.** OUTLIER uses a **robust
+modified z-score** (median + MAD, `k=3.5`) — scale-free and not skewed by the
+outlier itself, with a std fallback for zero-MAD clusters; no hardcoded `==`.
+LOW_CONFIDENCE (abstain) fires on an **invalid/unknown category** or
+**inconsistency markers** in notes, not on specific text — so new ambiguous
+records on the held-out seed still abstain rather than guess.
 
-### Why append-only audit?
-Governance requires that history cannot be rewritten. The audit + trace
-repositories expose only `append`; `verify_audit.py` proves `seq` is strictly
-increasing. Any record's full story is reconstructable (`make trace`).
+**Router policy & cost.** Cheap `gpt-4o-mini` by default; escalate to `gpt-4o`
+only on high value (>= amendment threshold), verifier disagreement, or a retry;
+budget pressure forces cheap. Per 23-record run: total ≈ $0.015, avg ≈
+$0.0007/record, **≈ $6.6 / 10k records**. Per-record cost + step ceilings raise
+`BUDGET_EXCEEDED` → route, never silently overspend.
 
-### Why replay mode?
-Reproducibility and cost control. Every LLM call is hashed by its inputs and its
-response stored; replay returns the recorded response for an identical request, so
-a run can be re-executed deterministically with zero model spend and identical
-outputs — essential for debugging and for grading on held-out data.
+**Why the Verifier is independent.** A Worker that grades itself can't catch its
+own hallucination. The Verifier is a separate agent (own prompt/version,
+`can_call: none`) that re-derives fields from the **source** and rejects any
+Worker value it can't ground → produces `AGENT_HALLUCINATION`/`AGENT_MALFORMED`,
+and overrules the Worker (logged with both sides in the trace).
 
-### Why a model router?
-Most records are easy; paying for the expensive model on all of them wastes
-budget and P95 latency. The router defaults to the cheap model and escalates only
-on ambiguity, verifier disagreement, high value, or retry — and budget pressure
-forces cheap. Purely signal-driven, no hardcoding.
+**Why append-only audit + replay.** Governance: history can't be rewritten (repos
+expose only `append`; `verify_audit` checks `seq` is strict `0..n-1`). Every
+delivered field hashes to a committed transcript tagged with the calling worker,
+so the LLM is provably load-bearing and a run reproduces bit-for-bit offline.
 
-### Why typed contracts?
-Each agent has Pydantic input/output schemas + version + prompt version + allowed
-downstream. This makes the fleet composable and testable, enforces topology, and
-means a malformed agent output fails fast at the boundary (→ AGENT_MALFORMED).
+**How provenance survives re-run.** `delivered_fields → delivered_fields_hash →
+transcript response_hash (filename)`, recomputed and cross-checked by
+`verify_audit.py`. Replay matches by request key, so re-runs are deterministic.
 
-### Why SQLite + SQLAlchemy?
-Zero-ops, file-backed, perfect for a self-contained container that must run with
-`docker compose up`. The repository pattern hides the engine, so swapping to
-Postgres is a one-line URL change; no service code touches SQLAlchemy directly.
+**Why LangGraph / typed contracts / SQLite.** The flow has real branching (retry
+loops, exception sinks, abstain, budget cut-offs) — a typed graph makes it
+inspectable, not a god-function. Typed agent contracts enforce topology and fail
+malformed output fast. SQLite is zero-ops for a single-command container; the
+repository pattern makes Postgres a one-line URL change.
 
-### Why a deterministic default LLM?
-The system must run end-to-end offline with no API keys, and replay must be
-reproducible. The deterministic provider is a real extraction/verification brain
-behind the identical `LLMClient` contract; switching to Gemini/GPT/Claude is a
-config change (`CEDX_LLM_MODE=live`).
+**What breaks first at 10k records.** Single-node SQLite write contention and the
+in-process sequential graph loop; next step is a queue + worker pool and Postgres,
+plus per-stage checkpointing for true resumability.
+
+**CASE_ID:** `CEDX-966BBB` → amendment role `compliance`, threshold `52000`.
 
 ---
 
 ## Live-extension cheat-sheet
-
-**Add a fourth agent** (e.g. a Router or Audit agent):
-1. Subclass `BaseAgent`, declare an `AgentContract` (name, versions, `allowed_downstream`).
-2. Implement one method that calls the LLM via the gateway and returns a typed output + trace.
-3. Add a node + edges in `app/pipelines/graph.py`. Done in minutes.
-
-**Add a new reason code:** add it to `ReasonCode` (`app/contracts/enums.py`) and
-emit it from the relevant rule in `DetectionService` or the Verifier. It flows to
-the exception queue automatically.
-
-**Change approval policy:** edit the `_TRANSITIONS` table and the guard clauses in
-`ApprovalService`. The threshold/second-approver role are config
-(`CEDX_COMPLIANCE_THRESHOLD`, `CEDX_SECOND_APPROVER_ROLE`).
-
-**Change routing policy:** edit `ModelRouter.choose` / `RoutingSignals`. No agent
-code changes.
-
-**Support another industry:** the canonical schema + synonyms live in
-`app/schema_registry.py`. Add source synonyms / canonical fields there; the agents,
-rules, and pipeline are industry-agnostic.
+- **4th agent** (e.g. a **Redactor** that strips PII before delivery): subclass
+  `BaseAgent` + declare an `AgentContract`; add a node + edge on the delivery path
+  in `app/pipelines/graph.py`. Worked example shipped: the Narrator agent
+  (`enable_narrator`, `app/agents/narrator.py`, `EXTENSION_EXAMPLE.md`).
+- **New reason code:** add to `ReasonCode` (`app/contracts/enums.py`) + emit from a
+  rule in `DetectionService` or the Verifier — flows to the exception queue.
+- **Router policy:** edit `ModelRouter.choose`; the cost number moves in `make eval`/audit.
+- **Approval policy:** edit `_LEGAL` / guards in `ApprovalChain`; threshold + role are config.

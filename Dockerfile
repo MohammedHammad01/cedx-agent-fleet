@@ -1,19 +1,20 @@
-FROM python:3.12-slim
-
-ENV PYTHONUNBUFFERED=1 \
-    PYTHONDONTWRITEBYTECODE=1 \
-    CEDX_LLM_MODE=deterministic
+# Reference skeleton — adapt to your stack (any language is fine).
+# HARD RULE: the graded path must run with ONE command on a fresh, network-restricted
+# machine: `docker compose up`. Pin to linux/amd64 so it builds identically on our box.
+FROM --platform=linux/amd64 python:3.11-slim
 
 WORKDIR /app
-
-# Install deps first for layer caching.
+RUN apt-get update && apt-get install -y --no-install-recommends make && rm -rf /var/lib/apt/lists/*
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 
-EXPOSE 8000
+# Offline replay is the default graded path. Graders flip REPLAY_LLM=false + provide a key
+# for the held-out run, and swap the seed via SEED_DIR.
+ENV REPLAY_LLM=true
+ENV SEED_DIR=/app/seed
 
-# On container start: run the pipeline once (produces out/ bundle + banner),
-# then serve the API so trace/replay endpoints are available.
-CMD ["sh", "-c", "python -m app.cli demo && uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+# Must produce /app/out/<package>, /app/out/audit.json, /app/out/exception_queue.json
+# and self-verify. Replace with your own entrypoint if you don't use make.
+CMD ["sh", "-c", "make demo && make verify"]

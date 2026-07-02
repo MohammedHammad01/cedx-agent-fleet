@@ -21,3 +21,15 @@ def sha256_hex(payload: Any) -> str:
     if isinstance(payload, str):
         payload = payload.encode("utf-8")
     return hashlib.sha256(payload).hexdigest()
+
+
+# --------------------------------------------------------------------------- #
+# EXACT match of verify_audit.py's canon()/sha() — used for delivered_fields,
+# transcript response hashes, and output_package_hash. Must not diverge.
+# --------------------------------------------------------------------------- #
+def audit_canon(obj: Any) -> bytes:
+    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+
+
+def audit_sha(obj: Any) -> str:
+    return "sha256:" + hashlib.sha256(audit_canon(obj)).hexdigest()

@@ -1,0 +1,50 @@
+{
+  "agent": "verifier",
+  "model": "gpt-4o",
+  "prompt_version": "verifier-v1",
+  "request": {
+    "agent": "verifier",
+    "task": "verifier.verify",
+    "prompt_version": "verifier-v1",
+    "payload": {
+      "id": "REC-017",
+      "source_fields": {
+        "owner": "q.abate",
+        "deadline": "2026-07-24",
+        "category": "REPORT",
+        "amount": 4650.0
+      },
+      "raw": {
+        "id": "REC-017",
+        "owner": "q.abate",
+        "deadline": "2026-07-24",
+        "amount": "4650",
+        "category": "REPORT",
+        "version": "2",
+        "notes": "Corrected figures (final).",
+        "source_file": "REC-017_v2.pdf"
+      },
+      "worker_fields": {
+        "id": "REC-017",
+        "owner": "q.abate",
+        "deadline": "2026-07-24",
+        "category": "REPORT",
+        "amount": 4650.0,
+        "package_summary": "Work request REC-017 for q.abate [REPORT] amount 4650.0 due 2026-07-24."
+      },
+      "worker_abstained": false
+    }
+  },
+  "response": {
+    "id": "REC-017",
+    "verdict": "pass",
+    "reason_codes": [],
+    "unsupported_fields": [],
+    "overruled_worker": false,
+    "notes": "grounded worker output against source of truth"
+  },
+  "response_hash": "sha256:f27f618fbc8bd85d7a9c2395c70dbbaf0aacf00385734546be21824bf76a6233",
+  "delivered_fields_hash": null,
+  "tokens_in": 199,
+  "tokens_out": 39
+}

@@ -1,53 +1,46 @@
-"""Record contracts — raw intake and the canonical normalized schema.
-
-The canonical schema is versioned; the normalization service maps arbitrary
-source shapes onto it and records the schema version so drift is detectable.
-"""
+"""Record contracts — raw intake envelope + canonical work-request schema."""
 from __future__ import annotations
 
-import datetime as _dt
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict
 
-from app.contracts.enums import SourceType
+from app.contracts.enums import SourceFormat
 
 
 class RecordInput(BaseModel):
-    """A raw record exactly as it arrived from a source, plus provenance."""
+    """A raw work-request exactly as it arrived, plus provenance."""
 
-    model_config = ConfigDict(extra="allow")  # keep unexpected fields for drift detection
+    model_config = ConfigDict(extra="allow")
 
-    record_id: str
-    source_type: SourceType
-    source_hash: str
+    id: str
+    source_format: SourceFormat
+    source_version_hash: str
+    version: int = 1
     raw: dict[str, Any]
     ingested_at: str
 
 
 class NormalizedRecord(BaseModel):
-    """Canonical, downstream-facing shape. Everything maps onto this."""
+    """Canonical, versioned work-request. Everything downstream maps onto this."""
 
     model_config = ConfigDict(extra="forbid")
 
-    record_id: str
+    id: str
     schema_version: str
-    source_type: SourceType
-    source_hash: str
+    source_format: SourceFormat
+    source_version_hash: str
 
-    # Canonical business fields (generic on purpose).
-    entity_name: str | None = None
+    owner: str | None = None
+    deadline: str | None = None          # ISO date string (JSON-safe for hashing)
+    category: str | None = None
     amount: float | None = None
-    currency: str = "USD"
-    issued_date: _dt.date | None = None
-    effective_date: _dt.date | None = None
-    description: str | None = None
+    notes: str | None = None
     version: int = 1
 
-    # Provenance / quality.
-    unmapped_fields: dict[str, Any] = Field(default_factory=dict)
+    renamed_fields: dict[str, str] = {}  # canonical -> source key (drift evidence)
+    unmapped_fields: dict[str, Any] = {}
     normalized_at: str
 
     def business_value(self) -> float:
-        """Numeric value used by the CASE compliance-threshold check."""
         return float(self.amount or 0.0)

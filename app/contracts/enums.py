@@ -1,68 +1,100 @@
-"""Enumerations shared across the fleet.
-
-Reason codes are generic (never tied to a specific record id) so the same rules
-generalise to the held-out dataset.
-"""
+"""Enumerations aligned exactly to audit.schema.json + verify_audit.py."""
 from __future__ import annotations
 
 from enum import Enum
 
 
-class SourceType(str, Enum):
-    JSON_FEED = "json_feed"
-    EMAIL = "email"
+class SourceFormat(str, Enum):
+    FEED = "feed"
+    EML = "eml"
     PDF = "pdf"
 
 
-class ReasonCode(str, Enum):
-    """Every planted problem — data-quality AND agent-failure — maps here."""
+class RecordStatus(str, Enum):
+    DELIVERED = "delivered"
+    EXCEPTION = "exception"
+    SUPERSEDED = "superseded"
 
-    # --- Data quality ---
+
+class ReasonCode(str, Enum):
+    # --- Data layer, Class A (blocking) ---
     STALE = "STALE"
     MISSING_INPUT = "MISSING_INPUT"
     OUTLIER = "OUTLIER"
-    LOW_CONFIDENCE = "LOW_CONFIDENCE"
-    SCHEMA_DRIFT = "SCHEMA_DRIFT"
-    SUPERSEDED_VERSION = "SUPERSEDED_VERSION"
-    UNVERIFIED_ANOMALY = "UNVERIFIED_ANOMALY"
-    # --- Security ---
     INJECTION_BLOCKED = "INJECTION_BLOCKED"
-    # --- Agent failure ---
+    LOW_CONFIDENCE = "LOW_CONFIDENCE"
+    UNVERIFIED_ANOMALY = "UNVERIFIED_ANOMALY"
+    # --- Agent layer (blocking) ---
     AGENT_HALLUCINATION = "AGENT_HALLUCINATION"
     AGENT_LOOP = "AGENT_LOOP"
     AGENT_MALFORMED = "AGENT_MALFORMED"
     BUDGET_EXCEEDED = "BUDGET_EXCEEDED"
+    # --- Class B (auto-resolved + logged, continues to delivery) ---
+    SCHEMA_DRIFT = "SCHEMA_DRIFT"
+    SUPERSEDED_VERSION = "SUPERSEDED_VERSION"
+
+
+class ReasonClass(str, Enum):
+    A = "A"  # blocking
+    B = "B"  # auto-resolved + logged
+
+
+# Class-A (data) blocking codes.
+CLASS_A_CODES = {
+    ReasonCode.STALE, ReasonCode.MISSING_INPUT, ReasonCode.OUTLIER,
+    ReasonCode.INJECTION_BLOCKED, ReasonCode.LOW_CONFIDENCE, ReasonCode.UNVERIFIED_ANOMALY,
+}
+# Agent-layer blocking codes.
+AGENT_FAIL_CODES = {
+    ReasonCode.AGENT_HALLUCINATION, ReasonCode.AGENT_LOOP,
+    ReasonCode.AGENT_MALFORMED, ReasonCode.BUDGET_EXCEEDED,
+}
+BLOCKING_CODES = CLASS_A_CODES | AGENT_FAIL_CODES
+CLASS_B_CODES = {ReasonCode.SCHEMA_DRIFT, ReasonCode.SUPERSEDED_VERSION}
+
+# Priority when several data problems co-occur (highest first).
+DATA_CODE_PRIORITY = [
+    ReasonCode.INJECTION_BLOCKED,
+    ReasonCode.MISSING_INPUT,
+    ReasonCode.STALE,
+    ReasonCode.OUTLIER,
+    ReasonCode.LOW_CONFIDENCE,
+    ReasonCode.UNVERIFIED_ANOMALY,
+]
+
+
+def reason_class_of(code: ReasonCode) -> ReasonClass:
+    return ReasonClass.B if code in CLASS_B_CODES else ReasonClass.A
 
 
 class ApprovalState(str, Enum):
-    """Server-enforced approval lifecycle. Transitions are validated centrally."""
-
     DRAFT = "draft"
-    REVIEW = "review"
+    IN_REVIEW = "in_review"
     CHANGES_REQUESTED = "changes_requested"
     APPROVED = "approved"
-    COMPLIANCE_APPROVAL = "compliance_approval"  # second approver (CASE amendment)
     DELIVERED = "delivered"
-    REJECTED = "rejected"
+    BLOCKED = "blocked"
 
 
 class Verdict(str, Enum):
     PASS = "pass"
     FAIL = "fail"
+    NEEDS_HUMAN = "needs_human"
+
+
+class SpanStatus(str, Enum):
+    OK = "ok"
+    RETRIED = "retried"
+    REJECTED = "rejected"
+    OVERRULED = "overruled"
+    ROUTED = "routed"
+    ABSTAINED = "abstained"
+    KILLED = "killed"
 
 
 class AgentName(str, Enum):
     ORCHESTRATOR = "orchestrator"
+    ROUTER = "router"
     WORKER = "worker"
     VERIFIER = "verifier"
-    ROUTER = "router"
-    NARRATOR = "narrator"  # 4th agent (extension example): explainability narrator
-
-
-class RecordDisposition(str, Enum):
-    """Terminal routing decision for a record within a run."""
-
-    DELIVERED = "delivered"
-    EXCEPTION = "exception"       # parked in the exception queue
-    ABSTAINED = "abstained"       # worker was not confident enough
-    PENDING_APPROVAL = "pending_approval"
+    NARRATOR = "narrator"  # optional 4th-agent extension

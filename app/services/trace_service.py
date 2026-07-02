@@ -1,67 +1,61 @@
-"""Trace service — reconstruct a record's or run's full history from the audit
-spine. Powers ``make trace`` and the API trace endpoints. Read-only.
+"""Trace / lineage reconstruction from the audit bundle (out/audit.json).
+
+Powers `make trace ID=<id>` and `make replay ID=<id>` — a record's full agent
+decision path and data lineage rebuilt from the log alone. Read-only.
 """
 from __future__ import annotations
 
-from sqlalchemy import select
+import json
+import os
 
-from app.database.engine import session_scope
-from app.database.models import AgentTraceRow, AuditEventRow, Transcript
-
-
-def run_history(run_id: str) -> dict:
-    with session_scope() as s:
-        events = list(s.execute(
-            select(AuditEventRow).where(AuditEventRow.run_id == run_id).order_by(AuditEventRow.seq)
-        ).scalars())
-        traces = list(s.execute(
-            select(AgentTraceRow).where(AgentTraceRow.run_id == run_id)
-        ).scalars())
-        return {
-            "run_id": run_id,
-            "events": [_event(e) for e in events],
-            "agent_traces": [_trace(t) for t in traces],
-        }
+from app.config import get_settings
 
 
-def record_history(record_id: str) -> dict:
-    with session_scope() as s:
-        events = list(s.execute(
-            select(AuditEventRow).where(AuditEventRow.record_id == record_id).order_by(AuditEventRow.seq)
-        ).scalars())
-        traces = list(s.execute(
-            select(AgentTraceRow).where(AgentTraceRow.record_id == record_id)
-        ).scalars())
-        return {
-            "record_id": record_id,
-            "events": [_event(e) for e in events],
-            "agent_traces": [_trace(t) for t in traces],
-        }
+def _load_audit() -> dict:
+    path = os.path.join(get_settings().out_dir, "audit.json")
+    if not os.path.exists(path):
+        raise FileNotFoundError(f"{path} not found — run `make demo` first")
+    with open(path, encoding="utf-8") as fh:
+        return json.load(fh)
 
 
-def transcript(transcript_id: str) -> dict | None:
-    with session_scope() as s:
-        row = s.execute(select(Transcript).where(Transcript.transcript_id == transcript_id)).scalars().first()
-        if row is None:
-            return None
-        return {
-            "transcript_id": row.transcript_id,
-            "agent": row.agent,
-            "model": row.model,
-            "prompt_version": row.prompt_version,
-            "request_hash": row.request_hash,
-            "response_hash": row.response_hash,
-            "request": row.request,
-            "response": row.response,
-        }
+def record_trace(record_id: str) -> dict | None:
+    audit = _load_audit()
+    rec = next((r for r in audit["records"] if r["id"] == record_id), None)
+    if rec is None:
+        return None
+    events = [e for e in audit["events"] if e.get("record_id") == record_id]
+    return {
+        "id": record_id,
+        "status": rec["status"],
+        "reason_code": rec.get("reason_code"),
+        "reason_class": rec.get("reason_class"),
+        "source_format": rec["source_format"],
+        "agent_trace": rec["agent_trace"],
+        "approval_trail": rec["approval_trail"],
+        "transcript_hash": rec.get("transcript_hash"),
+        "delivered_fields": rec.get("delivered_fields"),
+        "events": events,
+    }
 
 
-def _event(e: AuditEventRow) -> dict:
-    return {"seq": e.seq, "actor": e.actor, "action": e.action, "record_id": e.record_id,
-            "timestamp": e.timestamp, "payload": e.payload}
-
-
-def _trace(t: AgentTraceRow) -> dict:
-    return {"agent": t.agent, "model": t.model, "status": t.status, "record_id": t.record_id,
-            "cost_usd": t.cost_usd, "latency_ms": t.latency_ms, "tokens_in": t.tokens_in,
-            "tokens_out": t.tokens_out, "transcript_id": t.transcript_id, "detail": t.detail}
+def record_lineage(record_id: str) -> dict | None:
+    """Data lineage: source -> transcript -> delivered fields, from the log alone."""
+    audit = _load_audit()
+    rec = next((r for r in audit["records"] if r["id"] == record_id), None)
+    if rec is None:
+        return None
+    return {
+        "id": record_id,
+        "source_format": rec["source_format"],
+        "source_version_hash": rec.get("source_version_hash"),
+        "transcript_hash": rec.get("transcript_hash"),
+        "delivered_fields_hash": rec.get("delivered_fields_hash"),
+        "delivered_fields": rec.get("delivered_fields"),
+        "worker_and_verifier": [
+            {"agent": s["agent"], "model": s.get("model"), "verdict": s.get("verdict"),
+             "transcript_hash": s.get("transcript_hash"), "status": s["status"]}
+            for s in rec["agent_trace"] if s["agent"] in ("worker", "verifier")
+        ],
+        "approval_chain": [t["state"] for t in rec["approval_trail"]],
+    }

@@ -1,20 +1,19 @@
-"""Detection service — generic, data-driven exception rules.
+"""Detection — generic, rule-based exception detection over the canonical record.
 
-Every rule is computed from the record + a run-level statistical context; none
-are keyed to specific ids or seed values, so they generalise to unseen data.
-Agent-failure codes (HALLUCINATION / MALFORMED / LOOP / BUDGET) originate in the
-Verifier and Orchestrator; this service owns the data-quality + security codes.
+All rules are statistical/structural (no hardcoded ids or magic values), so they
+generalize to the held-out seed. Class-A data codes block; Class-B (drift /
+supersession) are logged and continue. LOW_CONFIDENCE (abstain) and
+UNVERIFIED_ANOMALY come from the Worker/Verifier stage, not here.
 """
 from __future__ import annotations
 
-import datetime as _dt
 import statistics
 from dataclasses import dataclass, field
 
 from app.config import get_settings
 from app.contracts.enums import ReasonCode
 from app.contracts.records import NormalizedRecord, RecordInput
-from app.utils.text import find_injection
+from app.utils.text import find_injection, parse_date
 
 
 @dataclass
@@ -25,77 +24,77 @@ class Finding:
 
 @dataclass
 class RunContext:
-    """Run-level statistics needed by cross-record rules (outlier / superseded)."""
-
+    amount_median: float = 0.0
+    amount_mad: float = 0.0
     amount_mean: float = 0.0
     amount_std: float = 0.0
-    superseded_ids: set[str] = field(default_factory=set)
+    superseded_ids: set[str] = field(default_factory=set)   # (id, version) pairs as "id@ver"
+    max_version_by_id: dict[str, int] = field(default_factory=dict)
 
     @classmethod
     def build(cls, pairs: list[tuple[RecordInput, NormalizedRecord]]) -> "RunContext":
-        amounts = [n.amount for _, n in pairs if n.amount is not None]
+        # Use the latest version per id for the amount distribution.
+        max_ver: dict[str, int] = {}
+        for _, n in pairs:
+            max_ver[n.id] = max(max_ver.get(n.id, 0), n.version)
+        amounts = [n.amount for _, n in pairs
+                   if n.amount is not None and n.version == max_ver.get(n.id)]
+        median = statistics.median(amounts) if amounts else 0.0
+        mad = statistics.median([abs(a - median) for a in amounts]) if amounts else 0.0
         mean = statistics.fmean(amounts) if amounts else 0.0
         std = statistics.pstdev(amounts) if len(amounts) > 1 else 0.0
 
-        # Version supersession: group by a logical key, keep the max version.
-        by_key: dict[str, int] = {}
         superseded: set[str] = set()
-        explicit: set[str] = set()
-        for raw_rec, norm in pairs:
-            key = str(raw_rec.raw.get("doc_id") or norm.entity_name or raw_rec.record_id).lower()
-            by_key[key] = max(by_key.get(key, 0), norm.version)
-            sup = raw_rec.raw.get("supersedes")
-            if sup:
-                explicit.add(str(sup))
-        for raw_rec, norm in pairs:
-            key = str(raw_rec.raw.get("doc_id") or norm.entity_name or raw_rec.record_id).lower()
-            if norm.version < by_key.get(key, norm.version):
-                superseded.add(raw_rec.record_id)
-        superseded |= explicit
-        return cls(amount_mean=mean, amount_std=std, superseded_ids=superseded)
+        for _, n in pairs:
+            if n.version < max_ver.get(n.id, n.version):
+                superseded.add(f"{n.id}@{n.version}")
+        return cls(amount_median=median, amount_mad=mad, amount_mean=mean, amount_std=std,
+                   superseded_ids=superseded, max_version_by_id=max_ver)
+
+    def is_superseded(self, record: NormalizedRecord) -> bool:
+        return f"{record.id}@{record.version}" in self.superseded_ids
 
 
 class DetectionService:
     def __init__(self) -> None:
         s = get_settings()
-        self._stale_days = s.stale_after_days
-        self._zscore = s.outlier_zscore
+        self._now = parse_date(s.pipeline_now)
+        self._mad_k = s.outlier_mad_threshold
 
-    def analyze(self, record: RecordInput, normalized: NormalizedRecord, ctx: RunContext) -> list[Finding]:
+    def analyze(self, record: RecordInput, n: NormalizedRecord, ctx: RunContext) -> list[Finding]:
         findings: list[Finding] = []
 
-        # MISSING_INPUT — a core field could not be sourced.
-        missing = [k for k in ("entity_name", "amount") if getattr(normalized, k) is None]
+        # --- Class B (logged, non-blocking) ---
+        if ctx.is_superseded(n):
+            findings.append(Finding(ReasonCode.SUPERSEDED_VERSION,
+                                    f"version {n.version} superseded by {ctx.max_version_by_id.get(n.id)}"))
+        if n.renamed_fields:
+            findings.append(Finding(ReasonCode.SCHEMA_DRIFT,
+                                    f"renamed source keys mapped to canonical: {n.renamed_fields}"))
+
+        # --- Class A (blocking data problems) ---
+        missing = [k for k in ("owner", "deadline", "amount") if getattr(n, k) is None]
         if missing:
-            findings.append(Finding(ReasonCode.MISSING_INPUT, f"missing core fields: {missing}"))
+            findings.append(Finding(ReasonCode.MISSING_INPUT, f"required field(s) null: {missing}"))
 
-        # STALE — issued too long ago.
-        if normalized.issued_date:
-            age = (_dt.date.today() - normalized.issued_date).days
-            if age > self._stale_days:
-                findings.append(Finding(ReasonCode.STALE, f"issued {age}d ago (> {self._stale_days})"))
+        dl = parse_date(n.deadline)
+        if dl and self._now and dl < self._now:
+            findings.append(Finding(ReasonCode.STALE, f"deadline {n.deadline} < now {self._now.isoformat()}"))
 
-        # OUTLIER — amount far from the run's distribution.
-        if normalized.amount is not None and ctx.amount_std > 0:
-            z = abs(normalized.amount - ctx.amount_mean) / ctx.amount_std
-            if z > self._zscore:
-                findings.append(Finding(ReasonCode.OUTLIER, f"amount z-score {z:.2f} > {self._zscore}"))
+        if n.amount is not None:
+            if ctx.amount_mad > 0:  # robust modified z-score (preferred)
+                mod_z = 0.6745 * (n.amount - ctx.amount_median) / ctx.amount_mad
+                if abs(mod_z) > self._mad_k:
+                    findings.append(Finding(ReasonCode.OUTLIER,
+                                            f"amount {n.amount} modified z-score {mod_z:.2f} > {self._mad_k}"))
+            elif ctx.amount_std > 0:  # fallback for zero-MAD clusters (masking guard)
+                z = (n.amount - ctx.amount_mean) / ctx.amount_std
+                if abs(z) > self._mad_k:
+                    findings.append(Finding(ReasonCode.OUTLIER,
+                                            f"amount {n.amount} z-score {z:.2f} > {self._mad_k} (MAD=0 fallback)"))
 
-        # SCHEMA_DRIFT — unexpected source keys outside the known vocabulary.
-        if normalized.unmapped_fields:
-            findings.append(
-                Finding(ReasonCode.SCHEMA_DRIFT, f"unknown source keys: {sorted(normalized.unmapped_fields)}")
-            )
-
-        # SUPERSEDED_VERSION — a newer version of this record exists.
-        if record.record_id in ctx.superseded_ids:
-            findings.append(Finding(ReasonCode.SUPERSEDED_VERSION, "a newer version supersedes this record"))
-
-        # INJECTION_BLOCKED — prompt-injection signature in any source text.
-        for key, value in record.raw.items():
-            hit = find_injection(str(value))
-            if hit:
-                findings.append(Finding(ReasonCode.INJECTION_BLOCKED, f"injection in '{key}': {hit!r}"))
-                break
+        hit = find_injection(n.notes)
+        if hit:
+            findings.append(Finding(ReasonCode.INJECTION_BLOCKED, f"injection phrase in notes: {hit!r}"))
 
         return findings

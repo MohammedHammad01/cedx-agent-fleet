@@ -1,0 +1,40 @@
+{
+  "agent": "worker",
+  "model": "gpt-4o-mini",
+  "prompt_version": "worker-v1",
+  "request": {
+    "agent": "worker",
+    "task": "worker.assemble",
+    "prompt_version": "worker-v1",
+    "payload": {
+      "id": "REC-019",
+      "normalized": {
+        "owner": "s.haque",
+        "deadline": "2026-07-27",
+        "category": "ONBOARDING",
+        "amount": 4850.0,
+        "notes": "Onboarding pack complete.",
+        "version": 1
+      }
+    }
+  },
+  "response": {
+    "id": "REC-019",
+    "delivered_fields": {
+      "id": "REC-019",
+      "owner": "s.haque",
+      "deadline": "2026-07-27",
+      "category": "ONBOARDING",
+      "amount": 4850.0,
+      "package_summary": "Work request REC-019 for s.haque [ONBOARDING] amount 4850.0 due 2026-07-27."
+    },
+    "confidence": 0.92,
+    "abstained": false,
+    "abstain_reason": null,
+    "rationale": "assembled branded fields from canonical record"
+  },
+  "response_hash": "sha256:0815af7d60f78ae343044ccd13b50a229f78788a4140dcbb7cdb8a5f509f1485",
+  "delivered_fields_hash": "sha256:a195424052b2400c5b287fdbcc34eec7544f7e521c820c78cbf172b1cc53ff70",
+  "tokens_in": 97,
+  "tokens_out": 87
+}

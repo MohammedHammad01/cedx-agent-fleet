@@ -6,7 +6,6 @@ per-agent traces flow through here so a record's full story is reconstructable.
 """
 from __future__ import annotations
 
-from app.contracts.agents import AgentTrace
 from app.contracts.audit import AuditEvent
 from app.database.repositories import AuditRepository, TraceRepository
 from app.utils.ids import new_id, seq, utcnow_iso
@@ -32,5 +31,3 @@ class AuditService:
         self._audit.append(evt)
         return evt
 
-    def trace(self, trace: AgentTrace) -> None:
-        self._traces.append(trace)

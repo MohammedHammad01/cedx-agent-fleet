@@ -4,21 +4,25 @@ from __future__ import annotations
 from typing import Any, TypedDict
 
 from app.contracts.agents import VerifierOutput, WorkerOutput
-from app.contracts.approval import DeliveryPackage
-from app.contracts.enums import RecordDisposition
 from app.contracts.records import NormalizedRecord, RecordInput
 
 
 class RecordState(TypedDict, total=False):
-    run_id: str
     record: RecordInput
     normalized: NormalizedRecord
-    reason_codes: list[str]          # accumulated reason-code values
-    detail: list[str]                # human-readable reasons
+    spans: list[dict]              # agent_trace (list of AgentSpan dicts)
+    reason_codes: list[str]
+    notes: list[str]
+    attempt: int
+    steps: int
+    spent_usd: float
     worker: WorkerOutput
     verifier: VerifierOutput
-    attempt: int
-    model: str
-    disposition: str                 # RecordDisposition value
-    delivery: DeliveryPackage
-    scratch: dict[str, Any]
+    status: str                    # delivered | exception
+    reason_code: str | None
+    reason_class: str | None
+    delivered_fields: dict[str, Any] | None
+    transcript_hash: str | None
+    delivered_fields_hash: str | None
+    approval_trail: list[dict]
+    drift: bool

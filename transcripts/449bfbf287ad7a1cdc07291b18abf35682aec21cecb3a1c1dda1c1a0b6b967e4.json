@@ -1,0 +1,40 @@
+{
+  "agent": "worker",
+  "model": "gpt-4o-mini",
+  "prompt_version": "worker-v1",
+  "request": {
+    "agent": "worker",
+    "task": "worker.assemble",
+    "prompt_version": "worker-v1",
+    "payload": {
+      "id": "REC-006",
+      "normalized": {
+        "owner": "f.haddad",
+        "deadline": "2026-07-18",
+        "category": "RENEWAL",
+        "amount": 5300.0,
+        "notes": "Renewal with minor scope bump.",
+        "version": 1
+      }
+    }
+  },
+  "response": {
+    "id": "REC-006",
+    "delivered_fields": {
+      "id": "REC-006",
+      "owner": "f.haddad",
+      "deadline": "2026-07-18",
+      "category": "RENEWAL",
+      "amount": 5300.0,
+      "package_summary": "Work request REC-006 for f.haddad [RENEWAL] amount 5300.0 due 2026-07-18."
+    },
+    "confidence": 0.92,
+    "abstained": false,
+    "abstain_reason": null,
+    "rationale": "assembled branded fields from canonical record"
+  },
+  "response_hash": "sha256:449bfbf287ad7a1cdc07291b18abf35682aec21cecb3a1c1dda1c1a0b6b967e4",
+  "delivered_fields_hash": "sha256:c17f259c0ae8b756dcc095a713272d9b195a61588d60f4c49e1e4d274124f481",
+  "tokens_in": 98,
+  "tokens_out": 86
+}

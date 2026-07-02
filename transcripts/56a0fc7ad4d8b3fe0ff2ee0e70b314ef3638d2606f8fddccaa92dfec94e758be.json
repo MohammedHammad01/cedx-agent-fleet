@@ -1,0 +1,49 @@
+{
+  "agent": "verifier",
+  "model": "gpt-4o",
+  "prompt_version": "verifier-v1",
+  "request": {
+    "agent": "verifier",
+    "task": "verifier.verify",
+    "prompt_version": "verifier-v1",
+    "payload": {
+      "id": "REC-009",
+      "source_fields": {
+        "owner": "i.rossi",
+        "deadline": "2026-07-30",
+        "category": "ONBOARDING",
+        "amount": 4600.0
+      },
+      "raw": {
+        "id": "REC-009",
+        "owner": "i.rossi",
+        "deadline": "2026-07-30",
+        "category": "ONBOARDING",
+        "notes": "Onboarding, signed pack attached.",
+        "version": 1,
+        "amount": 4600
+      },
+      "worker_fields": {
+        "id": "REC-009",
+        "owner": "i.rossi",
+        "deadline": "2026-07-30",
+        "category": "ONBOARDING",
+        "amount": 4600.0,
+        "package_summary": "Work request REC-009 for i.rossi [ONBOARDING] amount 4600.0 due 2026-07-30."
+      },
+      "worker_abstained": false
+    }
+  },
+  "response": {
+    "id": "REC-009",
+    "verdict": "pass",
+    "reason_codes": [],
+    "unsupported_fields": [],
+    "overruled_worker": false,
+    "notes": "grounded worker output against source of truth"
+  },
+  "response_hash": "sha256:56a0fc7ad4d8b3fe0ff2ee0e70b314ef3638d2606f8fddccaa92dfec94e758be",
+  "delivered_fields_hash": null,
+  "tokens_in": 196,
+  "tokens_out": 39
+}

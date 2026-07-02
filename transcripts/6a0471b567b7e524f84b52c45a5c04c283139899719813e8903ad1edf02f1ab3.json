@@ -1,0 +1,40 @@
+{
+  "agent": "worker",
+  "model": "gpt-4o-mini",
+  "prompt_version": "worker-v1",
+  "request": {
+    "agent": "worker",
+    "task": "worker.assemble",
+    "prompt_version": "worker-v1",
+    "payload": {
+      "id": "REC-010",
+      "normalized": {
+        "owner": "j.cohen",
+        "deadline": "2026-07-25",
+        "category": "INTAKE",
+        "amount": 5100.0,
+        "notes": "Intake complete.",
+        "version": 1
+      }
+    }
+  },
+  "response": {
+    "id": "REC-010",
+    "delivered_fields": {
+      "id": "REC-010",
+      "owner": "j.cohen",
+      "deadline": "2026-07-25",
+      "category": "INTAKE",
+      "amount": 5100.0,
+      "package_summary": "Work request REC-010 for j.cohen [INTAKE] amount 5100.0 due 2026-07-25."
+    },
+    "confidence": 0.92,
+    "abstained": false,
+    "abstain_reason": null,
+    "rationale": "assembled branded fields from canonical record"
+  },
+  "response_hash": "sha256:6a0471b567b7e524f84b52c45a5c04c283139899719813e8903ad1edf02f1ab3",
+  "delivered_fields_hash": "sha256:76fb2f819bd35328b396e36786b7e285cd4cd205df5cdd3dad887be570c5d5e5",
+  "tokens_in": 94,
+  "tokens_out": 85
+}

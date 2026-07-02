@@ -1,0 +1,49 @@
+{
+  "agent": "verifier",
+  "model": "gpt-4o",
+  "prompt_version": "verifier-v1",
+  "request": {
+    "agent": "verifier",
+    "task": "verifier.verify",
+    "prompt_version": "verifier-v1",
+    "payload": {
+      "id": "REC-004",
+      "source_fields": {
+        "owner": "d.kapoor",
+        "deadline": "2026-08-01",
+        "category": "REPORT",
+        "amount": 6100.0
+      },
+      "raw": {
+        "id": "REC-004",
+        "owner": "d.kapoor",
+        "deadline": "2026-08-01",
+        "category": "REPORT",
+        "notes": "Monthly report bundle.",
+        "version": 1,
+        "amount": 6100
+      },
+      "worker_fields": {
+        "id": "REC-004",
+        "owner": "d.kapoor",
+        "deadline": "2026-08-01",
+        "category": "REPORT",
+        "amount": 6100.0,
+        "package_summary": "Work request REC-004 for d.kapoor [REPORT] amount 6100.0 due 2026-08-01."
+      },
+      "worker_abstained": false
+    }
+  },
+  "response": {
+    "id": "REC-004",
+    "verdict": "pass",
+    "reason_codes": [],
+    "unsupported_fields": [],
+    "overruled_worker": false,
+    "notes": "grounded worker output against source of truth"
+  },
+  "response_hash": "sha256:d17a79b24be119204ad06202cd87d9e47749fcceca3915303b3fe0b3251aa1bd",
+  "delivered_fields_hash": null,
+  "tokens_in": 190,
+  "tokens_out": 39
+}

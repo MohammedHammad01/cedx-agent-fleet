@@ -1,0 +1,50 @@
+{
+  "agent": "verifier",
+  "model": "gpt-4o",
+  "prompt_version": "verifier-v1",
+  "request": {
+    "agent": "verifier",
+    "task": "verifier.verify",
+    "prompt_version": "verifier-v1",
+    "payload": {
+      "id": "REC-010",
+      "source_fields": {
+        "owner": "j.cohen",
+        "deadline": "2026-07-25",
+        "category": "INTAKE",
+        "amount": 5100.0
+      },
+      "raw": {
+        "id": "REC-010",
+        "owner": "j.cohen",
+        "deadline": "2026-07-25",
+        "amount": "5100",
+        "category": "INTAKE",
+        "version": "1",
+        "notes": "Intake complete.",
+        "source_file": "REC-010_v1.pdf"
+      },
+      "worker_fields": {
+        "id": "REC-010",
+        "owner": "j.cohen",
+        "deadline": "2026-07-25",
+        "category": "INTAKE",
+        "amount": 5100.0,
+        "package_summary": "Work request REC-010 for j.cohen [INTAKE] amount 5100.0 due 2026-07-25."
+      },
+      "worker_abstained": false
+    }
+  },
+  "response": {
+    "id": "REC-010",
+    "verdict": "pass",
+    "reason_codes": [],
+    "unsupported_fields": [],
+    "overruled_worker": false,
+    "notes": "grounded worker output against source of truth"
+  },
+  "response_hash": "sha256:85352d321332f7f2340f9d59f65b2d70bc35d05a5766c02e964ba975d1ff2923",
+  "delivered_fields_hash": null,
+  "tokens_in": 196,
+  "tokens_out": 39
+}

@@ -1,0 +1,40 @@
+{
+  "agent": "worker",
+  "model": "gpt-4o-mini",
+  "prompt_version": "worker-v1",
+  "request": {
+    "agent": "worker",
+    "task": "worker.assemble",
+    "prompt_version": "worker-v1",
+    "payload": {
+      "id": "REC-002",
+      "normalized": {
+        "owner": "b.ortiz",
+        "deadline": "2026-07-20",
+        "category": "RENEWAL",
+        "amount": 5200.0,
+        "notes": "Annual renewal, no changes.",
+        "version": 1
+      }
+    }
+  },
+  "response": {
+    "id": "REC-002",
+    "delivered_fields": {
+      "id": "REC-002",
+      "owner": "b.ortiz",
+      "deadline": "2026-07-20",
+      "category": "RENEWAL",
+      "amount": 5200.0,
+      "package_summary": "Work request REC-002 for b.ortiz [RENEWAL] amount 5200.0 due 2026-07-20."
+    },
+    "confidence": 0.92,
+    "abstained": false,
+    "abstain_reason": null,
+    "rationale": "assembled branded fields from canonical record"
+  },
+  "response_hash": "sha256:8e951ce656fc9887402bbbe97aaf38d05717fe61ffbe158469b6d6f8401ab39d",
+  "delivered_fields_hash": "sha256:fdb08695d527e22cad2a41b635832e887da4136e272ead2d39101b41741c5d1a",
+  "tokens_in": 97,
+  "tokens_out": 85
+}

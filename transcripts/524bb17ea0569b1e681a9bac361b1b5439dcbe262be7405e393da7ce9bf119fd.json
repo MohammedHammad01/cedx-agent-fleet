@@ -1,0 +1,40 @@
+{
+  "agent": "worker",
+  "model": "gpt-4o-mini",
+  "prompt_version": "worker-v1",
+  "request": {
+    "agent": "worker",
+    "task": "worker.assemble",
+    "prompt_version": "worker-v1",
+    "payload": {
+      "id": "REC-016",
+      "normalized": {
+        "owner": "p.larsen",
+        "deadline": "2026-07-23",
+        "category": "RENEWAL",
+        "amount": 4750.0,
+        "notes": "Renewal via partner feed.",
+        "version": 1
+      }
+    }
+  },
+  "response": {
+    "id": "REC-016",
+    "delivered_fields": {
+      "id": "REC-016",
+      "owner": "p.larsen",
+      "deadline": "2026-07-23",
+      "category": "RENEWAL",
+      "amount": 4750.0,
+      "package_summary": "Work request REC-016 for p.larsen [RENEWAL] amount 4750.0 due 2026-07-23."
+    },
+    "confidence": 0.92,
+    "abstained": false,
+    "abstain_reason": null,
+    "rationale": "assembled branded fields from canonical record"
+  },
+  "response_hash": "sha256:524bb17ea0569b1e681a9bac361b1b5439dcbe262be7405e393da7ce9bf119fd",
+  "delivered_fields_hash": "sha256:e367cc4237a3395b99408b8181ff793a4c746256a5e8630e02abf152f33522bf",
+  "tokens_in": 97,
+  "tokens_out": 86
+}

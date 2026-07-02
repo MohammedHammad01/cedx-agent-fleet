@@ -1,72 +1,75 @@
-"""Agent I/O contracts and the per-invocation trace.
-
-Every agent declares its input schema, output schema, version, prompt version
-and the set of downstream agents it is allowed to call. The orchestrator uses
-``allowed_downstream`` to enforce topology at runtime.
-"""
+"""Agent I/O contracts + the per-invocation trace span."""
 from __future__ import annotations
 
 from typing import Any
 
 from pydantic import BaseModel, Field
 
-from app.contracts.enums import AgentName, ReasonCode, Verdict
+from app.contracts.enums import AgentName, ReasonCode, SpanStatus, Verdict
 
 
 class WorkerOutput(BaseModel):
-    """Structured draft produced by the Worker agent."""
+    """Structured branded draft produced by the Worker agent."""
 
-    record_id: str
-    # The canonical fields the worker extracted/normalized (mirrors NormalizedRecord).
-    fields: dict[str, Any]
+    id: str
+    delivered_fields: dict[str, Any]
     confidence: float = Field(ge=0.0, le=1.0)
     abstained: bool = False
     abstain_reason: str | None = None
-    # Free-text rationale, saved to the transcript for explainability.
     rationale: str = ""
 
 
 class VerifierOutput(BaseModel):
     """Independent verdict produced by the Verifier agent."""
 
-    record_id: str
+    id: str
     verdict: Verdict
     reason_codes: list[ReasonCode] = Field(default_factory=list)
-    # Fields the verifier could NOT ground in the source (hallucinations).
     unsupported_fields: list[str] = Field(default_factory=list)
     overruled_worker: bool = False
     notes: str = ""
 
 
-class AgentTrace(BaseModel):
-    """One agent invocation. Persisted for observability / cost accounting."""
+class AgentSpan(BaseModel):
+    """One agent step on one record — the observability backbone (audit_trace)."""
 
-    trace_id: str
-    run_id: str
-    record_id: str | None
     agent: AgentName
-    model: str
-    prompt_version: str
-    status: str  # ok | error | abstain | overruled
-    tokens_in: int = 0
-    tokens_out: int = 0
-    cost_usd: float = 0.0
-    latency_ms: float = 0.0
-    transcript_id: str | None = None
-    detail: str = ""
+    status: SpanStatus
+    model: str | None = None
+    prompt_version: str | None = None
+    tokens_in: int | None = None
+    tokens_out: int | None = None
+    cost_usd: float | None = None
+    latency_ms: float | None = None
+    retries: int | None = 0
+    transcript_hash: str | None = None
+    verdict: Verdict | None = None
+
+    def to_json(self) -> dict:
+        d = self.model_dump(mode="json")
+        return d
 
 
 class NarratorOutput(BaseModel):
-    """Plain-language explanation of a record's journey (extension example)."""
+    """Plain-language explanation of a record's journey (4th-agent extension)."""
 
-    record_id: str
+    id: str
     narrative: str
 
 
 class AgentContract(BaseModel):
-    """Static description of an agent — used for topology enforcement + docs."""
-
     name: AgentName
+    role: str                              # orchestrator|worker|verifier|router|operator|other
     version: str
     prompt_version: str
+    models: list[str] = Field(default_factory=list)
     allowed_downstream: list[AgentName] = Field(default_factory=list)
+
+    def roster_entry(self) -> dict:
+        return {
+            "name": self.name.value,
+            "role": self.role,
+            "models": self.models,
+            "prompt_version": self.prompt_version,
+            "can_call": [a.value for a in self.allowed_downstream],
+        }

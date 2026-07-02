@@ -1,0 +1,40 @@
+{
+  "agent": "worker",
+  "model": "gpt-4o-mini",
+  "prompt_version": "worker-v1",
+  "request": {
+    "agent": "worker",
+    "task": "worker.assemble",
+    "prompt_version": "worker-v1",
+    "payload": {
+      "id": "REC-017",
+      "normalized": {
+        "owner": "q.abate",
+        "deadline": "2026-07-24",
+        "category": "REPORT",
+        "amount": 4650.0,
+        "notes": "Corrected figures (final).",
+        "version": 2
+      }
+    }
+  },
+  "response": {
+    "id": "REC-017",
+    "delivered_fields": {
+      "id": "REC-017",
+      "owner": "q.abate",
+      "deadline": "2026-07-24",
+      "category": "REPORT",
+      "amount": 4650.0,
+      "package_summary": "Work request REC-017 for q.abate [REPORT] amount 4650.0 due 2026-07-24."
+    },
+    "confidence": 0.92,
+    "abstained": false,
+    "abstain_reason": null,
+    "rationale": "assembled branded fields from canonical record"
+  },
+  "response_hash": "sha256:c0f64c6f849c27fda19da0b142e6e294b45e3104786cf8ebb33cc6694844bbb3",
+  "delivered_fields_hash": "sha256:4413f7a6dddfe9c26805294f35a8b61fab90f7455b441c0978700c1548215718",
+  "tokens_in": 97,
+  "tokens_out": 85
+}

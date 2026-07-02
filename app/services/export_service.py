@@ -1,92 +1,61 @@
-"""Export service — write the append-only audit bundle + delivery + exceptions.
+"""Export — write the branded package, exception queue, and the audit bundle.
 
-Produces exactly the artifacts the grader looks for under ``out/``:
-  * audit.json            — run summary, ordered events, per-agent traces
-  * exception_queue.json  — every blocked record with its reason codes
-  * delivery/*.json|.txt  — branded packages for delivered records
-All validate against ``audit.schema.json`` (see ``verify_audit.py``).
+Produces exactly the artifacts + shape verify_audit.py checks:
+  out/package.json + out/delivery/*.txt  — branded output (hashed into audit)
+  out/exception_queue.json               — every blocked/abstained/superseded record
+  out/audit.json                         — case_id, amendment, agents roster, cost,
+                                           output_package_hash, records[], events[]
 """
 from __future__ import annotations
 
 import json
 import os
 
-from app.contracts.approval import DeliveryPackage
-from app.contracts.audit import ExceptionItem
-from app.database.models import AgentTraceRow, AuditEventRow
+from app.utils.hashing import audit_sha
 
 
 def _dump(path: str, payload) -> None:
+    os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as fh:
-        json.dump(payload, fh, indent=2, default=str)
+        json.dump(payload, fh, indent=2, ensure_ascii=False)
 
 
-def write_bundle(
+def write_outputs(
     out_dir: str,
-    run_id: str,
-    case_id: str,
-    summary: dict,
-    events: list[AuditEventRow],
-    traces: list[AgentTraceRow],
-    exceptions: list[ExceptionItem],
-    deliveries: list[DeliveryPackage],
+    audit: dict,
+    records: list[dict],
+    package: list[dict],
 ) -> dict[str, str]:
-    os.makedirs(out_dir, exist_ok=True)
-    delivery_dir = os.path.join(out_dir, "delivery")
-    os.makedirs(delivery_dir, exist_ok=True)
-
-    audit = {
-        "case_id": case_id,
-        "run_id": run_id,
-        "amendment": {"second_approver_role": "compliance", "threshold": 52000},
-        "summary": summary,
-        "events": [
-            {
-                "seq": e.seq,
-                "event_id": e.event_id,
-                "run_id": e.run_id,
-                "record_id": e.record_id,
-                "actor": e.actor,
-                "action": e.action,
-                "timestamp": e.timestamp,
-                "payload": e.payload,
-            }
-            for e in events
-        ],
-        "agent_traces": [
-            {
-                "trace_id": t.trace_id,
-                "run_id": t.run_id,
-                "record_id": t.record_id,
-                "agent": t.agent,
-                "model": t.model,
-                "prompt_version": t.prompt_version,
-                "status": t.status,
-                "tokens_in": t.tokens_in,
-                "tokens_out": t.tokens_out,
-                "cost_usd": t.cost_usd,
-                "latency_ms": t.latency_ms,
-                "transcript_id": t.transcript_id,
-                "detail": t.detail,
-            }
-            for t in traces
-        ],
-    }
-
     paths: dict[str, str] = {}
-    paths["audit"] = os.path.join(out_dir, "audit.json")
-    _dump(paths["audit"], audit)
 
+    # Branded delivery package.
+    _dump(os.path.join(out_dir, "package.json"), package)
+    for r in records:
+        if r["status"] == "delivered" and r.get("delivered_fields"):
+            df = r["delivered_fields"]
+            body = "\n".join(f"{k}: {v}" for k, v in df.items())
+            p = os.path.join(out_dir, "delivery", f"{r['id']}.txt")
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            with open(p, "w", encoding="utf-8") as fh:
+                fh.write(body)
+    paths["package"] = os.path.join(out_dir, "package.json")
+
+    # Exception queue.
+    exceptions = [
+        {"id": r["id"], "version": r.get("version"), "status": r["status"],
+         "reason_code": r.get("reason_code"), "reason_class": r.get("reason_class"),
+         "source_format": r["source_format"]}
+        for r in records if r["status"] in ("exception", "superseded")
+    ]
+    _dump(os.path.join(out_dir, "exception_queue.json"),
+          {"case_id": audit["case_id"], "exceptions": exceptions})
     paths["exceptions"] = os.path.join(out_dir, "exception_queue.json")
-    _dump(paths["exceptions"], {
-        "case_id": case_id,
-        "run_id": run_id,
-        "exceptions": [e.model_dump(mode="json") for e in exceptions],
-    })
 
-    for pkg in deliveries:
-        _dump(os.path.join(delivery_dir, f"{pkg.record_id}.json"), pkg.model_dump(mode="json"))
-        with open(os.path.join(delivery_dir, f"{pkg.record_id}.txt"), "w", encoding="utf-8") as fh:
-            fh.write(pkg.rendered)
-    paths["delivery_dir"] = delivery_dir
+    # Audit bundle.
+    _dump(os.path.join(out_dir, "audit.json"), audit)
+    paths["audit"] = os.path.join(out_dir, "audit.json")
     return paths
+
+
+def output_package_hash(package: list[dict]) -> str:
+    return audit_sha(package)

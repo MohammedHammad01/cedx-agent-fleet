@@ -1,0 +1,49 @@
+{
+  "agent": "verifier",
+  "model": "gpt-4o",
+  "prompt_version": "verifier-v1",
+  "request": {
+    "agent": "verifier",
+    "task": "verifier.verify",
+    "prompt_version": "verifier-v1",
+    "payload": {
+      "id": "REC-003",
+      "source_fields": {
+        "owner": "c.nguyen",
+        "deadline": "2026-07-10",
+        "category": "REVIEW",
+        "amount": 3900.0
+      },
+      "raw": {
+        "id": "REC-003",
+        "owner": "c.nguyen",
+        "deadline": "2026-07-10",
+        "category": "REVIEW",
+        "notes": "Quarterly review pack.",
+        "version": 1,
+        "amount": 3900
+      },
+      "worker_fields": {
+        "id": "REC-003",
+        "owner": "c.nguyen",
+        "deadline": "2026-07-10",
+        "category": "REVIEW",
+        "amount": 3900.0,
+        "package_summary": "Work request REC-003 for c.nguyen [REVIEW] amount 3900.0 due 2026-07-10."
+      },
+      "worker_abstained": false
+    }
+  },
+  "response": {
+    "id": "REC-003",
+    "verdict": "pass",
+    "reason_codes": [],
+    "unsupported_fields": [],
+    "overruled_worker": false,
+    "notes": "grounded worker output against source of truth"
+  },
+  "response_hash": "sha256:94fd07d75f3893d0d3f7054d5652f9fe361f4393e13a14c06233d1ae0435aac4",
+  "delivered_fields_hash": null,
+  "tokens_in": 190,
+  "tokens_out": 39
+}

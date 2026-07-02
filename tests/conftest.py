@@ -1,7 +1,8 @@
-"""Test config: isolate every test session in a temp DB + out dir.
+"""Test config — isolate each session in a temp DB/out/transcript dir.
 
-Env is set at import time (before any app module reads the cached settings), then
-the settings cache is cleared so the app picks up the test values.
+Runs in RECORD mode (REPLAY_LLM=false) so tests generate their own transcripts
+and never depend on (or pollute) the committed ones. Env is set before any app
+module reads the cached settings.
 """
 from __future__ import annotations
 
@@ -9,11 +10,17 @@ import os
 import tempfile
 
 _TMP = tempfile.mkdtemp(prefix="cedx-tests-")
-os.environ["CEDX_DATABASE_URL"] = f"sqlite:///{os.path.join(_TMP, 'test.db')}"
-os.environ["CEDX_OUT_DIR"] = os.path.join(_TMP, "out")
-os.environ["CEDX_TRANSCRIPT_DIR"] = os.path.join(_TMP, "transcripts")
-# seed dir resolves to the repo's ./seed (tests run from repo root).
-os.environ["CEDX_SEED_DIR"] = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "seed"))
+_REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+
+os.environ.update({
+    "DATABASE_URL": f"sqlite:///{os.path.join(_TMP, 'test.db')}",
+    "OUT_DIR": os.path.join(_TMP, "out"),
+    "TRANSCRIPT_DIR": os.path.join(_TMP, "transcripts"),
+    "SEED_DIR": os.path.join(_REPO, "seed"),
+    "REPLAY_LLM": "false",
+    "CASE_ID": "CEDX-966BBB",
+    "PIPELINE_NOW": "2026-06-26",
+})
 
 from app.config import get_settings  # noqa: E402
 

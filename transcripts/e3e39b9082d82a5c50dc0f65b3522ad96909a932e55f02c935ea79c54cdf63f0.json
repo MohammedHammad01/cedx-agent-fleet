@@ -1,0 +1,40 @@
+{
+  "agent": "worker",
+  "model": "gpt-4o-mini",
+  "prompt_version": "worker-v1",
+  "request": {
+    "agent": "worker",
+    "task": "worker.assemble",
+    "prompt_version": "worker-v1",
+    "payload": {
+      "id": "REC-018",
+      "normalized": {
+        "owner": "r.ferreira",
+        "deadline": "2026-08-03",
+        "category": "REVIEW",
+        "amount": 5150.0,
+        "notes": "Routine review.",
+        "version": 1
+      }
+    }
+  },
+  "response": {
+    "id": "REC-018",
+    "delivered_fields": {
+      "id": "REC-018",
+      "owner": "r.ferreira",
+      "deadline": "2026-08-03",
+      "category": "REVIEW",
+      "amount": 5150.0,
+      "package_summary": "Work request REC-018 for r.ferreira [REVIEW] amount 5150.0 due 2026-08-03."
+    },
+    "confidence": 0.92,
+    "abstained": false,
+    "abstain_reason": null,
+    "rationale": "assembled branded fields from canonical record"
+  },
+  "response_hash": "sha256:e3e39b9082d82a5c50dc0f65b3522ad96909a932e55f02c935ea79c54cdf63f0",
+  "delivered_fields_hash": "sha256:c4b9cb53aab70e866b435f4cadb2b7b0c2300293de8f801cc28717730f55a801",
+  "tokens_in": 95,
+  "tokens_out": 86
+}

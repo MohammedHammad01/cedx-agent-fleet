@@ -1,84 +1,82 @@
-"""Central configuration.
+"""Central configuration + the CASE_ID-derived amendment.
 
-All tunables live here so behaviour is auditable and there are no magic numbers
-scattered across the codebase. Values can be overridden via environment variables
-(see ``.env.example``) which keeps the container 12-factor friendly.
+Env var names follow the kit's run contract exactly (SEED_DIR, REPLAY_LLM,
+CASE_ID, PIPELINE_NOW, MAX_COST_USD_PER_RECORD, ...) so `docker compose up` and
+the grader's env wiring work unchanged.
 """
 from __future__ import annotations
 
-import os
+import hashlib
+from dataclasses import dataclass
 from functools import lru_cache
 
-from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-# --------------------------------------------------------------------------- #
-# CASE amendment — injected at scope-lock. Referenced by the approval service,
-# the startup banner, the audit bundle and the delivery package.
-# --------------------------------------------------------------------------- #
-CASE_ID = "CEDX-966BBB"
-SECOND_APPROVER_ROLE = "compliance"
-COMPLIANCE_THRESHOLD = 52000.0
+# Amendment role table (order is fixed by the task spec).
+AMENDMENT_ROLES = ["risk_officer", "legal_counsel", "compliance", "finance_controller"]
+
+# Valid work-request categories (used for the ambiguity / LOW_CONFIDENCE signal).
+KNOWN_CATEGORIES = {"ONBOARDING", "RENEWAL", "REVIEW", "REPORT", "INTAKE"}
+
+PIPELINE_VERSION = "1.0.0"
+
+
+@dataclass(frozen=True)
+class Amendment:
+    role: str
+    threshold: float
+
+
+def derive_amendment(case_id: str) -> Amendment:
+    """H = sha256(CASE_ID); role = ROLES[int(H[0],16)%4]; T = 10000 + (int(H[1:3],16)%50)*1000."""
+    h = hashlib.sha256(case_id.encode("utf-8")).hexdigest()
+    role = AMENDMENT_ROLES[int(h[0], 16) % 4]
+    threshold = 10000 + (int(h[1:3], 16) % 50) * 1000
+    return Amendment(role=role, threshold=float(threshold))
 
 
 class Settings(BaseSettings):
-    """Runtime settings, hydrated from env with safe defaults for offline runs."""
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", case_sensitive=False)
 
-    model_config = SettingsConfigDict(env_prefix="CEDX_", env_file=".env", extra="ignore")
+    # --- Run contract (kit env names) ---------------------------------------
+    case_id: str = "CEDX-966BBB"
+    seed_dir: str = "seed"
+    replay_llm: bool = True
+    pipeline_now: str = "2026-06-26"
 
-    # --- Identity / amendment ------------------------------------------------
-    case_id: str = CASE_ID
-    second_approver_role: str = SECOND_APPROVER_ROLE
-    compliance_threshold: float = COMPLIANCE_THRESHOLD
+    # --- LLM (real path) -----------------------------------------------------
+    llm_api_key: str | None = None
+    llm_model: str = "gpt-4o-mini"
+    llm_base_url: str | None = None
+    # Router tiers for the replay/offline path.
+    cheap_model: str = "gpt-4o-mini"
+    strong_model: str = "gpt-4o"
+
+    # --- Budgets -------------------------------------------------------------
+    max_cost_usd_per_record: float = 0.05
+    max_steps_per_record: int = 6
 
     # --- Storage -------------------------------------------------------------
     database_url: str = "sqlite:///./cedx.db"
-    out_dir: str = "./out"
-    transcript_dir: str = "./transcripts"
-    seed_dir: str = "./seed"
-
-    # --- LLM -----------------------------------------------------------------
-    # Provider for real calls: gemini | openai | claude
-    llm_provider: str = "gemini"
-    # Execution mode: deterministic (offline, default) | live | replay | record
-    llm_mode: str = "deterministic"
-    cheap_model: str = "gemini-1.5-flash"
-    expensive_model: str = "gemini-1.5-pro"
-    gemini_api_key: str | None = None
-    openai_api_key: str | None = None
-    anthropic_api_key: str | None = None
-
-    # --- Budgets / routing ---------------------------------------------------
-    # USD budget for a single pipeline run. Exceeding it trips BUDGET_EXCEEDED.
-    run_budget_usd: float = 1.00
-    max_worker_retries: int = 2
-    # Above this retry count the orchestrator raises AGENT_LOOP.
-    max_agent_loops: int = 4
+    out_dir: str = "out"
+    transcript_dir: str = "transcripts"
 
     # --- Detection thresholds ------------------------------------------------
-    stale_after_days: int = 90
-    low_confidence_threshold: float = 0.7
-    # Records whose amount z-score exceeds this are flagged OUTLIER.
-    outlier_zscore: float = 2.5
-    schema_version: str = "v1"
+    # Robust (MAD-based) outlier cutoff — modified z-score, generalizes to any scale.
+    outlier_mad_threshold: float = 3.5
 
-    # --- Extensions ----------------------------------------------------------
-    # Fourth-agent example (see EXTENSION_EXAMPLE.md). Off by default so the
-    # core pipeline behaviour is unchanged unless explicitly enabled.
+    # --- Extension example (4th agent) --------------------------------------
     enable_narrator: bool = False
 
     @property
-    def out_path(self) -> str:
-        os.makedirs(self.out_dir, exist_ok=True)
-        return self.out_dir
+    def amendment(self) -> Amendment:
+        return derive_amendment(self.case_id)
 
     @property
-    def transcript_path(self) -> str:
-        os.makedirs(self.transcript_dir, exist_ok=True)
-        return self.transcript_dir
+    def pipeline_version(self) -> str:
+        return PIPELINE_VERSION
 
 
 @lru_cache
 def get_settings() -> Settings:
-    """Cached singleton so every module shares one config instance."""
     return Settings()

@@ -1,0 +1,40 @@
+{
+  "agent": "worker",
+  "model": "gpt-4o-mini",
+  "prompt_version": "worker-v1",
+  "request": {
+    "agent": "worker",
+    "task": "worker.assemble",
+    "prompt_version": "worker-v1",
+    "payload": {
+      "id": "REC-005",
+      "normalized": {
+        "owner": "e.moreau",
+        "deadline": "2026-07-28",
+        "category": "INTAKE",
+        "amount": 4500.0,
+        "notes": "New intake, complete docs.",
+        "version": 1
+      }
+    }
+  },
+  "response": {
+    "id": "REC-005",
+    "delivered_fields": {
+      "id": "REC-005",
+      "owner": "e.moreau",
+      "deadline": "2026-07-28",
+      "category": "INTAKE",
+      "amount": 4500.0,
+      "package_summary": "Work request REC-005 for e.moreau [INTAKE] amount 4500.0 due 2026-07-28."
+    },
+    "confidence": 0.92,
+    "abstained": false,
+    "abstain_reason": null,
+    "rationale": "assembled branded fields from canonical record"
+  },
+  "response_hash": "sha256:c5cb290855bd44a3249d61e405d893480df7afe8bf9de7145653daabf7826b1c",
+  "delivered_fields_hash": "sha256:4c3473e3c0f472a277c1090a374b32d99804f4abda858f08fc45c441dff6286e",
+  "tokens_in": 97,
+  "tokens_out": 85
+}

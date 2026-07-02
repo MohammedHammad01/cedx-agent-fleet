@@ -1,0 +1,49 @@
+{
+  "agent": "verifier",
+  "model": "gpt-4o",
+  "prompt_version": "verifier-v1",
+  "request": {
+    "agent": "verifier",
+    "task": "verifier.verify",
+    "prompt_version": "verifier-v1",
+    "payload": {
+      "id": "REC-020",
+      "source_fields": {
+        "owner": "t.novak",
+        "deadline": "2026-08-02",
+        "category": "REPORT",
+        "amount": 5250.0
+      },
+      "raw": {
+        "id": "REC-020",
+        "owner": "t.novak",
+        "deadline": "2026-08-02",
+        "category": "REPORT",
+        "notes": "Monthly figures.",
+        "version": 1,
+        "amount": 5250
+      },
+      "worker_fields": {
+        "id": "REC-020",
+        "owner": "t.novak",
+        "deadline": "2026-08-02",
+        "category": "REPORT",
+        "amount": 5250.0,
+        "package_summary": "Work request REC-020 for t.novak [REPORT] amount 5250.0 due 2026-08-02."
+      },
+      "worker_abstained": false
+    }
+  },
+  "response": {
+    "id": "REC-020",
+    "verdict": "pass",
+    "reason_codes": [],
+    "unsupported_fields": [],
+    "overruled_worker": false,
+    "notes": "grounded worker output against source of truth"
+  },
+  "response_hash": "sha256:e39e9f3dad19a96fbc75679f69f0f3cebd6df90951a3c89f57d3cb121aa75b26",
+  "delivered_fields_hash": null,
+  "tokens_in": 188,
+  "tokens_out": 39
+}

@@ -1,0 +1,49 @@
+{
+  "agent": "verifier",
+  "model": "gpt-4o",
+  "prompt_version": "verifier-v1",
+  "request": {
+    "agent": "verifier",
+    "task": "verifier.verify",
+    "prompt_version": "verifier-v1",
+    "payload": {
+      "id": "REC-001",
+      "source_fields": {
+        "owner": "a.shah",
+        "deadline": "2026-07-15",
+        "category": "ONBOARDING",
+        "amount": 4800.0
+      },
+      "raw": {
+        "id": "REC-001",
+        "owner": "a.shah",
+        "deadline": "2026-07-15",
+        "category": "ONBOARDING",
+        "notes": "Standard new-client setup.",
+        "version": 1,
+        "amount": 4800
+      },
+      "worker_fields": {
+        "id": "REC-001",
+        "owner": "a.shah",
+        "deadline": "2026-07-15",
+        "category": "ONBOARDING",
+        "amount": 4800.0,
+        "package_summary": "Work request REC-001 for a.shah [ONBOARDING] amount 4800.0 due 2026-07-15."
+      },
+      "worker_abstained": false
+    }
+  },
+  "response": {
+    "id": "REC-001",
+    "verdict": "pass",
+    "reason_codes": [],
+    "unsupported_fields": [],
+    "overruled_worker": false,
+    "notes": "grounded worker output against source of truth"
+  },
+  "response_hash": "sha256:fb99fe9e83c9aa5058c0c3930e2742c33490f5a09227e695092c215c26392b70",
+  "delivered_fields_hash": null,
+  "tokens_in": 193,
+  "tokens_out": 39
+}

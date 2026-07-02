@@ -1,0 +1,50 @@
+{
+  "agent": "verifier",
+  "model": "gpt-4o",
+  "prompt_version": "verifier-v1",
+  "request": {
+    "agent": "verifier",
+    "task": "verifier.verify",
+    "prompt_version": "verifier-v1",
+    "payload": {
+      "id": "REC-016",
+      "source_fields": {
+        "owner": "p.larsen",
+        "deadline": "2026-07-23",
+        "category": "RENEWAL",
+        "amount": 4750.0
+      },
+      "raw": {
+        "id": "REC-016",
+        "owner": "p.larsen",
+        "deadline": "2026-07-23",
+        "value": "4750",
+        "category": "RENEWAL",
+        "version": "1",
+        "notes": "Renewal via partner feed.",
+        "source_file": "REC-016_v1.eml"
+      },
+      "worker_fields": {
+        "id": "REC-016",
+        "owner": "p.larsen",
+        "deadline": "2026-07-23",
+        "category": "RENEWAL",
+        "amount": 4750.0,
+        "package_summary": "Work request REC-016 for p.larsen [RENEWAL] amount 4750.0 due 2026-07-23."
+      },
+      "worker_abstained": false
+    }
+  },
+  "response": {
+    "id": "REC-016",
+    "verdict": "pass",
+    "reason_codes": [],
+    "unsupported_fields": [],
+    "overruled_worker": false,
+    "notes": "grounded worker output against source of truth"
+  },
+  "response_hash": "sha256:a32460e0029ad67d97d39b310666a4fcb5fcecc09d32e87841c425b04e7ae95e",
+  "delivered_fields_hash": null,
+  "tokens_in": 200,
+  "tokens_out": 39
+}

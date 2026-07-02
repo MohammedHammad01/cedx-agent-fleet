@@ -1,44 +1,33 @@
-PY ?= python
+# Uniform probe interface — graders invoke these identically. Exit codes matter.
+PY ?= python3
+SEED_DIR ?= seed
 
-.PHONY: help up demo verify trace replay eval test \
-        probe-approval probe-agent-failure probe-budget probe-idempotency probe-append-only \
-        probe-all seed-pdf
+.PHONY: demo record verify trace eval replay probe-approval probe-agent-failure \
+        probe-budget probe-append-only probe-idempotency probe-crash probe-all clean
 
-help:
-	@echo "CEDX Tiny Agent Fleet — targets:"
-	@echo "  make up                     docker compose up (build + run)"
-	@echo "  make demo                   run the full pipeline once"
-	@echo "  make verify                 validate out/audit.json against the schema"
-	@echo "  make eval                   demo + verify (grader entrypoint)"
-	@echo "  make trace RUN=<id>         reconstruct a run's history"
-	@echo "  make trace RECORD=<id>      reconstruct a record's history"
-	@echo "  make replay                 run, then re-run in replay mode; prove identity"
-	@echo "  make test                   run the test suite"
-	@echo "  make probe-all              run every control probe"
-
-up:
-	docker compose up --build
-
+# Full multi-agent pipeline, offline replay, on $(SEED_DIR).
 demo:
 	$(PY) -m app.cli demo
 
-verify:
-	$(PY) -m app.cli verify
+# Regenerate the committed transcripts (record mode). Run after changing agents/seed.
+record:
+	REPLAY_LLM=false $(PY) -m app.cli demo
 
+# The PROVIDED grading gate. Do not modify verify_audit.py.
+verify:
+	$(PY) verify_audit.py --audit out/audit.json --transcripts transcripts --schema audit.schema.json
+
+# One record's full agent decision path from the log alone.
+trace:
+	$(PY) -m app.cli trace --id $(ID)
+
+# Agent eval harness: golden cases + per-agent judge.
 eval:
 	$(PY) -m app.cli eval
 
-trace:
-	$(PY) -m app.cli trace $(if $(RUN),--run $(RUN),) $(if $(RECORD),--record $(RECORD),)
-
+# Reconstruct one delivered output's data lineage from the log alone.
 replay:
-	$(PY) -m app.cli replay
-
-test:
-	$(PY) -m pytest -q
-
-seed-pdf:
-	$(PY) seed/make_pdf.py
+	$(PY) -m app.cli replay --id $(ID)
 
 probe-approval:
 	$(PY) -m app.cli probe-approval
@@ -49,11 +38,17 @@ probe-agent-failure:
 probe-budget:
 	$(PY) -m app.cli probe-budget
 
-probe-idempotency:
-	$(PY) -m app.cli probe-idempotency
-
 probe-append-only:
 	$(PY) -m app.cli probe-append-only
 
-probe-all: probe-approval probe-agent-failure probe-budget probe-idempotency probe-append-only
+probe-idempotency:
+	$(PY) -m app.cli probe-idempotency
+
+probe-crash:
+	$(PY) -m app.cli probe-crash
+
+probe-all: probe-approval probe-agent-failure probe-budget probe-append-only probe-idempotency
 	@echo "all probes complete"
+
+clean:
+	rm -rf out

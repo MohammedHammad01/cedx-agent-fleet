@@ -1,0 +1,40 @@
+{
+  "agent": "worker",
+  "model": "gpt-4o-mini",
+  "prompt_version": "worker-v1",
+  "request": {
+    "agent": "worker",
+    "task": "worker.assemble",
+    "prompt_version": "worker-v1",
+    "payload": {
+      "id": "REC-007",
+      "normalized": {
+        "owner": "g.silva",
+        "deadline": "2026-07-22",
+        "category": "REVIEW",
+        "amount": 4700.0,
+        "notes": "Standard review, all inputs present.",
+        "version": 1
+      }
+    }
+  },
+  "response": {
+    "id": "REC-007",
+    "delivered_fields": {
+      "id": "REC-007",
+      "owner": "g.silva",
+      "deadline": "2026-07-22",
+      "category": "REVIEW",
+      "amount": 4700.0,
+      "package_summary": "Work request REC-007 for g.silva [REVIEW] amount 4700.0 due 2026-07-22."
+    },
+    "confidence": 0.92,
+    "abstained": false,
+    "abstain_reason": null,
+    "rationale": "assembled branded fields from canonical record"
+  },
+  "response_hash": "sha256:2d7fb31485ae2f52dfd82f3dad46db891867eefd088fa4f8e859974cb4a21a98",
+  "delivered_fields_hash": "sha256:e1b28d3ceccb7a5c4f2ac55c236ed1a383cf0a87a2dc9399d1baa1fdc1b80a77",
+  "tokens_in": 99,
+  "tokens_out": 85
+}

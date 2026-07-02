@@ -1,0 +1,5 @@
+# Preserve the seed EXACTLY (canonical-hash diffed by the grader — never convert).
+seed/** -text
+*.pdf binary
+# Committed transcripts are the replay source — keep bytes stable.
+transcripts/** -text

@@ -1,0 +1,50 @@
+{
+  "agent": "verifier",
+  "model": "gpt-4o",
+  "prompt_version": "verifier-v1",
+  "request": {
+    "agent": "verifier",
+    "task": "verifier.verify",
+    "prompt_version": "verifier-v1",
+    "payload": {
+      "id": "REC-006",
+      "source_fields": {
+        "owner": "f.haddad",
+        "deadline": "2026-07-18",
+        "category": "RENEWAL",
+        "amount": 5300.0
+      },
+      "raw": {
+        "id": "REC-006",
+        "owner": "f.haddad",
+        "deadline": "2026-07-18",
+        "amount": "5300",
+        "category": "RENEWAL",
+        "version": "1",
+        "notes": "Renewal with minor scope bump.",
+        "source_file": "REC-006_v1.eml"
+      },
+      "worker_fields": {
+        "id": "REC-006",
+        "owner": "f.haddad",
+        "deadline": "2026-07-18",
+        "category": "RENEWAL",
+        "amount": 5300.0,
+        "package_summary": "Work request REC-006 for f.haddad [RENEWAL] amount 5300.0 due 2026-07-18."
+      },
+      "worker_abstained": false
+    }
+  },
+  "response": {
+    "id": "REC-006",
+    "verdict": "pass",
+    "reason_codes": [],
+    "unsupported_fields": [],
+    "overruled_worker": false,
+    "notes": "grounded worker output against source of truth"
+  },
+  "response_hash": "sha256:deb53675b2461ac46f366bf6a8cb6ef228cb64248d8ea04edc2d0543eaa6283f",
+  "delivered_fields_hash": null,
+  "tokens_in": 202,
+  "tokens_out": 39
+}

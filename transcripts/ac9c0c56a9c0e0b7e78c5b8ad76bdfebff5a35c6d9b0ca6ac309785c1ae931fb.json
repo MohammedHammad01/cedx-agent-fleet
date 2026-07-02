@@ -1,0 +1,40 @@
+{
+  "agent": "worker",
+  "model": "gpt-4o-mini",
+  "prompt_version": "worker-v1",
+  "request": {
+    "agent": "worker",
+    "task": "worker.assemble",
+    "prompt_version": "worker-v1",
+    "payload": {
+      "id": "REC-003",
+      "normalized": {
+        "owner": "c.nguyen",
+        "deadline": "2026-07-10",
+        "category": "REVIEW",
+        "amount": 3900.0,
+        "notes": "Quarterly review pack.",
+        "version": 1
+      }
+    }
+  },
+  "response": {
+    "id": "REC-003",
+    "delivered_fields": {
+      "id": "REC-003",
+      "owner": "c.nguyen",
+      "deadline": "2026-07-10",
+      "category": "REVIEW",
+      "amount": 3900.0,
+      "package_summary": "Work request REC-003 for c.nguyen [REVIEW] amount 3900.0 due 2026-07-10."
+    },
+    "confidence": 0.92,
+    "abstained": false,
+    "abstain_reason": null,
+    "rationale": "assembled branded fields from canonical record"
+  },
+  "response_hash": "sha256:ac9c0c56a9c0e0b7e78c5b8ad76bdfebff5a35c6d9b0ca6ac309785c1ae931fb",
+  "delivered_fields_hash": "sha256:a3dd493ea24a3d344cb90561e5b9a811a669ccd7d766996a94d9068a171583cf",
+  "tokens_in": 96,
+  "tokens_out": 85
+}

@@ -1,0 +1,49 @@
+{
+  "agent": "verifier",
+  "model": "gpt-4o",
+  "prompt_version": "verifier-v1",
+  "request": {
+    "agent": "verifier",
+    "task": "verifier.verify",
+    "prompt_version": "verifier-v1",
+    "payload": {
+      "id": "REC-005",
+      "source_fields": {
+        "owner": "e.moreau",
+        "deadline": "2026-07-28",
+        "category": "INTAKE",
+        "amount": 4500.0
+      },
+      "raw": {
+        "id": "REC-005",
+        "owner": "e.moreau",
+        "deadline": "2026-07-28",
+        "category": "INTAKE",
+        "notes": "New intake, complete docs.",
+        "version": 1,
+        "amount": 4500
+      },
+      "worker_fields": {
+        "id": "REC-005",
+        "owner": "e.moreau",
+        "deadline": "2026-07-28",
+        "category": "INTAKE",
+        "amount": 4500.0,
+        "package_summary": "Work request REC-005 for e.moreau [INTAKE] amount 4500.0 due 2026-07-28."
+      },
+      "worker_abstained": false
+    }
+  },
+  "response": {
+    "id": "REC-005",
+    "verdict": "pass",
+    "reason_codes": [],
+    "unsupported_fields": [],
+    "overruled_worker": false,
+    "notes": "grounded worker output against source of truth"
+  },
+  "response_hash": "sha256:62712c52d6cc75e68c38c56006ca7d27e9b598239ed568622c19620b81b960cd",
+  "delivered_fields_hash": null,
+  "tokens_in": 191,
+  "tokens_out": 39
+}

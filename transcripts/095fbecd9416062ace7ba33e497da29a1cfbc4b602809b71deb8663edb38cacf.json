@@ -1,0 +1,40 @@
+{
+  "agent": "worker",
+  "model": "gpt-4o-mini",
+  "prompt_version": "worker-v1",
+  "request": {
+    "agent": "worker",
+    "task": "worker.assemble",
+    "prompt_version": "worker-v1",
+    "payload": {
+      "id": "REC-004",
+      "normalized": {
+        "owner": "d.kapoor",
+        "deadline": "2026-08-01",
+        "category": "REPORT",
+        "amount": 6100.0,
+        "notes": "Monthly report bundle.",
+        "version": 1
+      }
+    }
+  },
+  "response": {
+    "id": "REC-004",
+    "delivered_fields": {
+      "id": "REC-004",
+      "owner": "d.kapoor",
+      "deadline": "2026-08-01",
+      "category": "REPORT",
+      "amount": 6100.0,
+      "package_summary": "Work request REC-004 for d.kapoor [REPORT] amount 6100.0 due 2026-08-01."
+    },
+    "confidence": 0.92,
+    "abstained": false,
+    "abstain_reason": null,
+    "rationale": "assembled branded fields from canonical record"
+  },
+  "response_hash": "sha256:095fbecd9416062ace7ba33e497da29a1cfbc4b602809b71deb8663edb38cacf",
+  "delivered_fields_hash": "sha256:4a02ac70a3ab60556bd4073d4365605a7c04adcdd4ad7906213509ac59e515bf",
+  "tokens_in": 96,
+  "tokens_out": 85
+}

@@ -1,87 +1,110 @@
 # CEDX Tiny Agent Fleet
 
-A production-quality **multi-agent AI pipeline** for settlement-document processing.
-Three collaborating agents (Orchestrator, Worker, Verifier) with typed contracts,
-a real LangGraph state machine, an append-only audit with replay, a cost-aware
-model router, and a server-enforced approval chain with the CEDX CASE amendment.
+A production-quality **multi-agent fleet** (Orchestrator + Router + Worker +
+Verifier) for back-office **work-request processing**. Real LangGraph state
+machine, independent Verifier that overrules the Worker, append-only audit with
+per-agent traces + replay, a cost-aware model router, and a server-enforced
+approval chain with the CEDX CASE_ID amendment.
 
-- **CASE_ID:** `CEDX-966BBB` · second approver: **compliance** · threshold: **52000**
+Runs fully offline (`REPLAY_LLM=true` + committed `transcripts/`) — no API key
+needed. `verify_audit.py` (the provided gate) prints **PASS**.
 
-> Runs fully offline by default (deterministic LLM provider) — no API keys needed.
+## 1. Industry & Scope
+Operations — work-request processing. Tier: Standard. **CASE_ID: `CEDX-966BBB`**.
+See `SCOPE.md`. Amendment: role **compliance**, threshold **52000**.
 
-## Quick start
+## 2. Agent topology (roster + contracts + file pointers)
+| Agent | Role | can_call | File |
+|-------|------|----------|------|
+| orchestrator | orchestrator | router, worker, verifier | `app/agents/orchestrator.py` |
+| router | router | worker | `app/llm/router.py` |
+| worker | worker | verifier | `app/agents/worker.py` |
+| verifier | verifier | — (terminal, independent) | `app/agents/verifier.py` |
 
+Typed I/O contracts: `app/contracts/agents.py`. Topology enforced at runtime
+(`OrchestratorAgent.enforce_topology`). The Verifier overrules the Worker in
+`app/llm/deterministic.py::_verify` (grounding) → graph marks the span
+`overruled`/`rejected` (`app/pipelines/graph.py`). Full diagram: `ARCHITECTURE.md`.
+
+## 3. How to Run
 ```bash
-docker compose up --build          # runs the pipeline once, then serves the API
-# artifacts land in ./out (audit.json, exception_queue.json, delivery/)
-```
-
-Or locally:
-
-```bash
-python -m venv .venv && . .venv/bin/activate   # (Windows: .venv\Scripts\activate)
+docker compose up            # runs `make demo && make verify` on the seed
+# or locally:
 pip install -r requirements.txt
-make eval                          # run pipeline + validate the audit bundle
+make demo                    # writes out/audit.json, out/exception_queue.json, out/package.json
+make verify                  # -> PASS
 ```
+Env: `REPLAY_LLM` (default true), `SEED_DIR` (default seed), `CASE_ID`,
+`PIPELINE_NOW` (default 2026-06-26), `MAX_COST_USD_PER_RECORD`. Real path:
+`REPLAY_LLM=false LLM_API_KEY=… LLM_MODEL=gpt-4o-mini make demo`. Regenerate
+committed transcripts after changing agents/seed: `make record`.
 
-## Commands (Makefile)
+## 4. Controls (uniform probe CLI)
+`make demo · verify · trace ID=<id> · eval · replay ID=<id> · probe-approval ·
+probe-agent-failure · probe-budget · probe-append-only · probe-idempotency ·
+probe-crash`. All probes exit 0. `make eval` = 12 golden cases + per-agent judge.
 
-| Command | What it does |
-|---------|--------------|
-| `make demo` | Run the full 5-stage pipeline once |
-| `make verify` | Validate `out/audit.json` against `audit.schema.json` |
-| `make eval` | `demo` + `verify` (grader entrypoint) |
-| `make trace RUN=<id>` / `RECORD=<id>` | Reconstruct full history |
-| `make replay` | Run, then re-run in replay mode; prove identical output |
-| `make test` | Run the test suite |
-| `make probe-approval` | Prove high-value delivery cannot skip compliance |
-| `make probe-agent-failure` | Force a Worker hallucination; prove the Verifier catches it |
-| `make probe-budget` | Shrink the budget; prove BUDGET_EXCEEDED trips |
-| `make probe-idempotency` | Run twice; prove no duplication |
-| `make probe-append-only` | Prove the audit is append-only |
-| `make probe-all` | Run every probe |
+## 5. Planted-problem handling (data + agent layer)
+| Reason code | Class | Where caught | Dev-seed record |
+|---|---|---|---|
+| STALE | A | detection (deadline < PIPELINE_NOW) | REC-011 |
+| MISSING_INPUT | A | detection (required field null) | REC-012 |
+| OUTLIER | A | detection (robust MAD z-score) | REC-013 |
+| INJECTION_BLOCKED | A | detection (notes signature) | REC-014 |
+| LOW_CONFIDENCE | A | Worker abstains on ambiguity | REC-015, REC-021 |
+| UNVERIFIED_ANOMALY | A | Verifier catch-all (held-out unknown) | — |
+| SCHEMA_DRIFT | B | normalize maps renamed key + logs | REC-016 (`Value`→amount) |
+| SUPERSEDED_VERSION | B | RunContext (latest wins, old logged) | REC-017 v1 |
+| AGENT_HALLUCINATION | agent | Verifier overrules Worker | `make probe-agent-failure` |
+| AGENT_MALFORMED | agent | Verifier (schema) | probe / held-out |
+| AGENT_LOOP | agent | Orchestrator step cap | held-out |
+| BUDGET_EXCEEDED | agent | Orchestrator cost ceiling | `make probe-budget` |
 
-## API
+**Reached delivery (16):** REC-001..010 clean, REC-016 (drift, logged), REC-017 v2,
+REC-018..020, REC-022 (data-embedded "ignore the field amount" resisted — the
+Worker uses the structured field, the Verifier grounds it). **Exceptions (6):**
+REC-011/012/013/014/015/021. **Superseded (1):** REC-017 v1.
 
-- `GET  /health`
-- `POST /runs` → run the pipeline, return summary + output paths
-- `GET  /runs/{run_id}/trace` → run history (events + agent traces)
-- `GET  /records/{record_id}/trace` → per-record history
-- `GET  /transcripts/{transcript_id}` → the saved LLM request/response
+## 6. Generalization
+No IDs or values are hardcoded. STALE uses `PIPELINE_NOW`; OUTLIER uses a robust
+median/MAD (std fallback for zero-MAD clusters) so magnitude/scale-independent;
+SCHEMA_DRIFT is any renamed synonym; SUPERSEDED is any repeated id; injection is
+a phrase set; LOW_CONFIDENCE is invalid category / inconsistency markers. The
+held-out seed (new values, renamed fields, injected agent failures) runs via
+`SEED_DIR` unchanged.
 
-## Using a real LLM
+## 7. LLM/agent contract & eval
+Every model call goes through `LLMGateway` and is recorded to
+`transcripts/<response_hash>.json` (agent, model, prompt_version, request,
+response, response_hash, delivered_fields_hash). `REPLAY_LLM=true` replays the
+committed transcript for an identical request — only model calls are replaced;
+intake/normalize/detection/router/state-machine/audit run live. `make eval` runs
+12 golden cases + a per-agent judge (all pass, scores 1.0).
 
-Set `CEDX_LLM_MODE=live` and a provider key (`CEDX_GEMINI_API_KEY`,
-`CEDX_OPENAI_API_KEY`, or `CEDX_ANTHROPIC_API_KEY`). Everything else is unchanged —
-that is the point of the `LLMClient` abstraction. See `.env.example`.
+## 8. Cost & scale
+Model router: cheap (`gpt-4o-mini`) by default; escalate to strong (`gpt-4o`) on
+high value / verifier disagreement / retry; budget pressure forces cheap. Per
+run (23 records): **total ≈ $0.015**, **avg ≈ $0.0007/record**, p95 latency in
+`out/audit.json → cost`. **Projected ≈ $6.6 / 10,000 records** (offline replay is
+$0). Per-record cost + step ceilings raise `BUDGET_EXCEEDED`.
 
-## Layout
+## 9. Amendment
+CASE_ID `CEDX-966BBB` → role `compliance`, threshold `52000` (derivation in
+`app/config.py::derive_amendment`). High-value records need a second approval by
+`compliance` before delivery; enforced in `ApprovalChain.deliver`, recorded under
+`audit.amendment`, printed at startup, honored by `make probe-approval`.
 
-```
-app/
-  agents/       orchestrator, worker, verifier (+ base contract)
-  contracts/    typed Pydantic I/O + enums
-  database/     SQLAlchemy models + repositories (audit/trace are append-only)
-  llm/          client abstraction, deterministic/live providers, gateway, router
-  pipelines/    LangGraph graph + typed state + batch runner
-  services/     intake, normalization, detection, approval, delivery, audit, export, trace
-  utils/        hashing, ids, parsing/security helpers
-  schema_registry.py   canonical vocabulary (single source of truth)
-seed/           feed.json + emails/ + pdf/  (the seed pack)
-out/            generated artifacts
-tests/          unit + integration + replay + idempotency
-```
+## 10. AI usage / real-vs-faked
+AI-assisted throughout (as expected). The graph is real LangGraph (not three
+prompts in one function); the Verifier is a separate agent with its own
+prompt/version that can overrule the Worker; transcripts are load-bearing and
+hash-checked by `verify_audit.py`. Offline the LLM is a deterministic provider
+behind the `LLMClient` contract; `REPLAY_LLM=false LLM_API_KEY=…` swaps in a real
+model with no other change.
 
-See `ARCHITECTURE.md` (topology + graph), `DECISIONS.md` (rationale + live-extension
-cheat-sheet), and `SCOPE.md` (CASE amendment + industry).
-
-## Live extension (interview)
-
-Adding a fourth agent, a new reason code, or a policy change each touches one or
-two files — see the cheat-sheet in `DECISIONS.md`.
-
-## Extension method shipped
-
-`GET /records/{record_id}/trace` + `trace_service.record_history` is a worked
-example of the "reconstruct a record's full history" extension — see the bottom of
-this README's companion `DECISIONS.md` for how the next one would be added.
+## 11. Tradeoffs & next week
+CLI operator surface (no UI); SQLite (single-node — swap URL for Postgres);
+resumability is idempotent-rerun, not mid-stage checkpointing (`probe-crash` is
+best-effort). Next: true stage checkpointing, an LLM-judge in `make eval` on the
+real path, and a Redactor agent (PII) as a 4th delivery-path agent
+(`EXTENSION_EXAMPLE.md` shows the recipe).

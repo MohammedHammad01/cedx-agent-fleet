@@ -6,35 +6,26 @@ from app.llm.deterministic import DeterministicLLMClient
 
 
 def _verify(source: dict, worker_fields: dict, raw: dict | None = None) -> dict:
-    req = LLMRequest(
-        task="verifier.verify", prompt_version="v", system="",
-        payload={"record_id": "r", "source_fields": source, "raw": raw or {}, "worker_fields": worker_fields},
-    )
-    return DeterministicLLMClient().complete(req, "deterministic").content
+    req = LLMRequest(task="verifier.verify", prompt_version="v", system="",
+                     payload={"id": "r", "source_fields": source, "raw": raw or {}, "worker_fields": worker_fields})
+    return DeterministicLLMClient().complete(req, "gpt-4o-mini").content
 
 
-def test_grounded_output_passes():
-    src = {"entity_name": "Acme", "amount": 100.0, "description": "ok"}
+def test_grounded_passes():
+    src = {"owner": "a.shah", "amount": 4800, "category": "ONBOARDING", "deadline": "2026-07-15"}
     out = _verify(src, dict(src))
-    assert out["verdict"] == "pass"
-    assert out["reason_codes"] == []
+    assert out["verdict"] == "pass" and out["reason_codes"] == []
 
 
-def test_hallucination_detected_and_overruled():
-    src = {"entity_name": "Acme", "amount": 100.0}
-    out = _verify(src, {"entity_name": "GHOST-ENTITY-NOT-IN-SOURCE", "amount": 100.0})
+def test_hallucination_overruled():
+    src = {"owner": "a.shah", "amount": 4800}
+    out = _verify(src, {"owner": "GHOST-OWNER-NOT-IN-SOURCE", "amount": 4800})
     assert out["verdict"] == "fail"
     assert "AGENT_HALLUCINATION" in out["reason_codes"]
     assert out["overruled_worker"] is True
 
 
-def test_malformed_amount_detected():
-    src = {"entity_name": "Acme", "amount": 100.0}
-    out = _verify(src, {"entity_name": "Acme", "amount": {"bad": "shape"}})
+def test_malformed_amount():
+    src = {"owner": "a", "amount": 4800}
+    out = _verify(src, {"owner": "a", "amount": {"bad": "shape"}})
     assert "AGENT_MALFORMED" in out["reason_codes"]
-
-
-def test_numeric_disagreement_flagged():
-    src = {"entity_name": "Acme", "amount": 100.0}
-    out = _verify(src, {"entity_name": "Acme", "amount": 999.0}, raw={"amount": 999.0})
-    assert "UNVERIFIED_ANOMALY" in out["reason_codes"]

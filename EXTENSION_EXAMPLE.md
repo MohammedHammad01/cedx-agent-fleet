@@ -1,51 +1,46 @@
-# Extension Example — Adding a Fourth Agent (Narrator)
+# Extension Example — Adding a Fourth Agent
 
-This is the worked answer to the live-extension question *"how would you add a
-fourth agent?"* — a real, shipped, tested example you can point at and replicate.
+Worked answer to the live-extension question *"add a 4th agent (e.g. a Redactor
+that strips PII) and wire it into the contract + trace."* A **Narrator agent** is
+shipped as the template — config-gated (`ENABLE_NARRATOR=true`) so default
+behavior is unchanged. Adding a Redactor follows the identical recipe.
 
-The **Narrator agent** produces a plain-language explanation of each delivered
-record's journey and appends it to the audit trail (explainability). It is
-**config-gated** (`CEDX_ENABLE_NARRATOR=true`) so the default pipeline behaviour
-is unchanged.
-
-## What it took (6 small, localized changes)
+## What it took (localized changes)
 
 | # | Change | File |
 |---|--------|------|
 | 1 | Add `NARRATOR` to the agent enum | `app/contracts/enums.py` |
-| 2 | Add a typed output contract `NarratorOutput` | `app/contracts/agents.py` |
-| 3 | Teach the (deterministic) model a `narrator.summarize` task | `app/llm/deterministic.py` |
-| 4 | The agent itself: contract + one `narrate()` method | `app/agents/narrator.py` |
-| 5 | Allow the Orchestrator to call it; construct it in the runner | `app/agents/orchestrator.py`, `app/pipelines/{deps,runner}.py` |
+| 2 | Typed output contract `NarratorOutput` | `app/contracts/agents.py` |
+| 3 | Teach the model a `narrator.summarize` task | `app/llm/deterministic.py` |
+| 4 | The agent: `AgentContract` + one `narrate()` method | `app/agents/narrator.py` |
+| 5 | Construct it in the runner; add to the roster | `app/pipelines/runner.py` |
 | 6 | Splice a `narrate` node onto the delivery path (guarded) | `app/pipelines/graph.py` |
 
-No change to intake, normalization, detection, approval, delivery, the Worker,
-or the Verifier. That is the point of the contracts + gateway + typed state:
-a new agent is additive.
+No change to intake, normalize, detection, approval, Worker, or Verifier.
 
-## Why it's a *real* agent, not a hook
-
-- It has an `AgentContract` (name, version, prompt version, `allowed_downstream=[]`).
-- The Orchestrator enforces topology before delegating to it.
-- It calls the LLM through the **same gateway**, so it gets transcripts, replay,
-  cost, and latency accounting for free — its traces show up in `audit.json` and
-  in `make trace` automatically.
+## Why it's a real agent
+Own `AgentContract` (name, role, prompt_version, `can_call`); the Orchestrator
+enforces topology before delegating; it calls the LLM through the **same
+gateway**, so it gets a transcript, replay, cost, and latency for free — its span
+appears in `agent_trace` and `make trace` automatically.
 
 ## Run it
-
 ```bash
-CEDX_ENABLE_NARRATOR=true python -m app.cli demo
-# every delivered record now has a `narrator.summarized` audit event with a
-# human-readable narrative; a `narrator` agent trace carries its cost/latency.
-python -m pytest tests/test_extension_narrator.py -q
+ENABLE_NARRATOR=true REPLAY_LLM=false make demo   # record its transcripts
+ENABLE_NARRATOR=true make demo                    # replay; delivered records get a narrator span
 ```
 
-## The same recipe for the other extension questions
+## A Redactor (the actual live prompt), same recipe
+1. `REDACTOR` enum + `RedactorOutput{redacted_fields}`.
+2. `redactor.redact` task: strip PII (emails/owner) from `delivered_fields`.
+3. `RedactorAgent.redact()` via the gateway.
+4. Node on the delivery path **before** `approval` (so redacted output is what
+   gets approved + hashed). Add `redactor` to the roster with `can_call: []`.
+5. `verify_audit.py` still passes — delivered_fields now hash to the redactor's
+   (or worker's) transcript per how you wire the load-bearing call.
 
-- **New reason code:** add to `ReasonCode` (`app/contracts/enums.py`), emit it
-  from a rule in `DetectionService` (or the Verifier). It flows to the exception
-  queue with no other changes.
-- **Change approval policy:** edit `_TRANSITIONS` / guards in `ApprovalService`;
-  threshold + role are config.
-- **Change routing policy:** edit `ModelRouter.choose`.
-- **New industry:** extend `app/schema_registry.py` (synonyms / canonical fields).
+## Other extension prompts
+- **New reason code:** `ReasonCode` + a rule in `DetectionService`/Verifier.
+- **Router policy:** edit `ModelRouter.choose`; watch the cost move in `make eval`.
+- **Two-pass verifier for high value:** in `after_verifier`, require two passing
+  Verifier spans when `amount >= amendment.threshold` before routing to approval.

@@ -1,73 +1,63 @@
-"""Canonical schema registry.
+"""Canonical work-request schema registry — single source of truth.
 
-Single source of truth for the canonical field vocabulary and the source-key
-synonyms that map onto it. Shared by the model (extraction) and the
-normalization service (drift detection) so the two never diverge.
-
-Bumping ``SCHEMA_VERSION`` after changing this file is how schema evolution is
-tracked; records normalized under an older version are detectable.
+Maps arbitrary source keys (feed JSON / email / PDF) onto the canonical
+work-request fields and reports which fields arrived under a *renamed* key so the
+detection layer can log SCHEMA_DRIFT (Class B: map both to canonical + continue).
+Generic + rule-based so it holds on the held-out seed (different rename names).
 """
 from __future__ import annotations
 
-CANONICAL_FIELDS = [
-    "entity_name", "amount", "currency", "issued_date", "effective_date",
-    "description", "version",
-]
+CANONICAL_FIELDS = ["id", "owner", "deadline", "category", "amount", "notes", "version"]
 
-# Canonical field <- accepted source synonyms. Generic across industries.
+# canonical field <- accepted source synonyms (first token is the canonical name).
 FIELD_SYNONYMS: dict[str, list[str]] = {
-    "entity_name": ["entity", "entity_name", "vendor", "customer", "claimant", "name",
-                    "party", "counterparty", "client", "company", "supplier", "account"],
-    "amount": ["amount", "amount_usd", "value", "total", "sum", "settlement", "premium",
-               "invoice_total", "balance", "price", "cost"],
-    "currency": ["currency", "ccy", "denomination"],
-    "issued_date": ["issued", "issued_date", "date", "created", "created_at", "invoice_date",
-                    "open_date"],
-    "effective_date": ["effective", "effective_date", "due_date", "due", "expiry", "expiration"],
-    "description": ["description", "desc", "notes", "memo", "summary", "detail", "details", "body"],
+    "id": ["id", "record_id", "ref", "reference"],
+    "owner": ["owner", "assignee", "requester", "responsible"],
+    "deadline": ["deadline", "due", "due_date", "duedate", "due_by"],
+    "category": ["category", "type", "class", "kind"],
+    "amount": ["amount", "value", "primary", "figure", "total", "sum", "cost", "price"],
+    "notes": ["notes", "note", "comment", "comments", "body", "remarks", "memo"],
     "version": ["version", "rev", "revision", "ver"],
-}
-
-# Envelope / provenance keys that are expected but are not canonical business fields.
-ENVELOPE_KEYS = {
-    "id", "record_id", "doc_id", "source_type", "source_document", "from", "to",
-    "subject", "schema_version", "supersedes",
 }
 
 
 def all_known_source_keys() -> set[str]:
-    known: set[str] = set(ENVELOPE_KEYS)
+    known: set[str] = set()
     for syns in FIELD_SYNONYMS.values():
         known.update(syns)
-    return {k.lower() for k in known}
+    return known
 
 
-def extract_canonical(raw: dict) -> dict:
-    """Deterministically map an arbitrary source record onto the canonical fields.
-
-    This is mechanical schema mapping (the orchestration/normalize stage), not
-    model inference — hence it lives with the schema, not in an agent.
-    """
+def extract_canonical(raw: dict) -> tuple[dict, dict[str, str]]:
+    """Return (canonical_fields, renamed) where ``renamed`` maps canonical field ->
+    the non-canonical source key it was found under (drift evidence)."""
     from app.utils.text import parse_amount, parse_date  # local import avoids cycle
 
     lowered = {str(k).lower(): v for k, v in raw.items()}
     fields: dict = {}
+    renamed: dict[str, str] = {}
     for canonical, syns in FIELD_SYNONYMS.items():
         value = None
         for syn in syns:
             if syn in lowered and lowered[syn] not in (None, ""):
                 value = lowered[syn]
+                if syn != canonical:   # arrived under a renamed key
+                    renamed[canonical] = syn
                 break
         fields[canonical] = value
 
-    fields["amount"] = parse_amount(fields.get("amount"))
-    di = parse_date(fields.get("issued_date"))
-    fields["issued_date"] = di.isoformat() if di else None
-    de = parse_date(fields.get("effective_date"))
-    fields["effective_date"] = de.isoformat() if de else None
+    # Coerce types.
+    fields["amount"] = parse_amount(fields.get("amount"))  # None if absent/garbage
+    d = parse_date(fields.get("deadline"))
+    fields["deadline"] = d.isoformat() if d else (str(fields["deadline"]) if fields.get("deadline") else None)
+    fields["category"] = (str(fields["category"]).strip().upper() if fields.get("category") else None)
+    fields["owner"] = (str(fields["owner"]).strip() if fields.get("owner") else None)
+    fields["notes"] = (str(fields["notes"]) if fields.get("notes") else None)
+    fields["id"] = (str(fields["id"]) if fields.get("id") else None)
+    # version left as None if the source carried no version key (caller falls back
+    # to the intake-derived version, e.g. from the filename).
     try:
-        fields["version"] = int(fields["version"]) if fields.get("version") is not None else 1
+        fields["version"] = int(fields["version"]) if fields.get("version") is not None else None
     except (TypeError, ValueError):
-        fields["version"] = 1
-    fields["currency"] = fields.get("currency") or "USD"
-    return fields
+        fields["version"] = None
+    return fields, renamed

@@ -1,59 +1,43 @@
-"""Approval state machine + CASE amendment enforcement."""
+"""Approval state machine + CASE_ID amendment enforcement."""
 from __future__ import annotations
 
 import pytest
 
-from app.contracts.enums import ApprovalState
-from app.database.engine import session_scope
-from app.database.repositories import ApprovalRepository
-from app.services.approval_service import ApprovalError, ApprovalService
+from app.config import get_settings
+from app.services.approval_service import ApprovalChain, ApprovalError
 
 
-def _svc(session, run_id):
-    return ApprovalService(ApprovalRepository(session), run_id)
+def test_deliver_requires_approval():
+    c = ApprovalChain(amount=100)
+    c.submit()
+    with pytest.raises(ApprovalError):
+        c.deliver()
 
 
-def test_low_value_delivers_without_compliance():
-    with session_scope() as s:
-        svc = _svc(s, "t-approval-low")
-        svc.open("r-low", business_value=100)
-        decisions = svc.drive_to_delivery("r-low")
-        assert svc.state("r-low") == ApprovalState.DELIVERED
-        assert ApprovalState.COMPLIANCE_APPROVAL not in {d.to_state for d in decisions}
+def test_low_value_delivers():
+    c = ApprovalChain(amount=100)
+    c.drive_to_delivery()
+    assert c.state.value == "delivered"
 
 
-def test_high_value_requires_compliance():
-    with session_scope() as s:
-        svc = _svc(s, "t-approval-high")
-        svc.open("r-high", business_value=90000)
-        decisions = svc.drive_to_delivery("r-high")
-        assert ApprovalState.COMPLIANCE_APPROVAL in {d.to_state for d in decisions}
-        assert svc.state("r-high") == ApprovalState.DELIVERED
+def test_high_value_requires_amendment_role():
+    thr = get_settings().amendment.threshold
+    c = ApprovalChain(amount=thr + 1)
+    c.submit()
+    c.approve("operator-bot", "operator")
+    with pytest.raises(ApprovalError):
+        c.deliver()  # missing the amendment role approval
 
 
-def test_high_value_cannot_skip_compliance():
-    with session_scope() as s:
-        svc = _svc(s, "t-approval-skip")
-        svc.open("r-skip", business_value=90000)
-        svc.transition("r-skip", "u", "system", ApprovalState.REVIEW)
-        svc.transition("r-skip", "u", "approver", ApprovalState.APPROVED)
-        with pytest.raises(ApprovalError):
-            svc.transition("r-skip", "u", "approver", ApprovalState.DELIVERED)
+def test_high_value_delivers_with_amendment_role():
+    s = get_settings()
+    c = ApprovalChain(amount=s.amendment.threshold + 1)
+    trail = c.drive_to_delivery()
+    assert c.state.value == "delivered"
+    assert any(t.get("role") == s.amendment.role for t in trail)
 
 
-def test_illegal_transition_rejected():
-    with session_scope() as s:
-        svc = _svc(s, "t-approval-illegal")
-        svc.open("r-x", business_value=100)
-        with pytest.raises(ApprovalError):
-            svc.transition("r-x", "u", "system", ApprovalState.DELIVERED)  # draft -> delivered
-
-
-def test_compliance_step_requires_compliance_role():
-    with session_scope() as s:
-        svc = _svc(s, "t-approval-role")
-        svc.open("r-role", business_value=90000)
-        svc.transition("r-role", "u", "system", ApprovalState.REVIEW)
-        svc.transition("r-role", "u", "approver", ApprovalState.APPROVED)
-        with pytest.raises(ApprovalError):
-            svc.transition("r-role", "u", "approver", ApprovalState.COMPLIANCE_APPROVAL)
+def test_illegal_transition():
+    c = ApprovalChain(amount=100)
+    with pytest.raises(ApprovalError):
+        c.approve("x", "operator")  # cannot approve straight from draft (must submit first)

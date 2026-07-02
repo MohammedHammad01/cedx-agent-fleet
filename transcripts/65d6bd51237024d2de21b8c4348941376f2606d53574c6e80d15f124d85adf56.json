@@ -1,0 +1,49 @@
+{
+  "agent": "verifier",
+  "model": "gpt-4o",
+  "prompt_version": "verifier-v1",
+  "request": {
+    "agent": "verifier",
+    "task": "verifier.verify",
+    "prompt_version": "verifier-v1",
+    "payload": {
+      "id": "REC-018",
+      "source_fields": {
+        "owner": "r.ferreira",
+        "deadline": "2026-08-03",
+        "category": "REVIEW",
+        "amount": 5150.0
+      },
+      "raw": {
+        "id": "REC-018",
+        "owner": "r.ferreira",
+        "deadline": "2026-08-03",
+        "category": "REVIEW",
+        "notes": "Routine review.",
+        "version": 1,
+        "amount": 5150
+      },
+      "worker_fields": {
+        "id": "REC-018",
+        "owner": "r.ferreira",
+        "deadline": "2026-08-03",
+        "category": "REVIEW",
+        "amount": 5150.0,
+        "package_summary": "Work request REC-018 for r.ferreira [REVIEW] amount 5150.0 due 2026-08-03."
+      },
+      "worker_abstained": false
+    }
+  },
+  "response": {
+    "id": "REC-018",
+    "verdict": "pass",
+    "reason_codes": [],
+    "unsupported_fields": [],
+    "overruled_worker": false,
+    "notes": "grounded worker output against source of truth"
+  },
+  "response_hash": "sha256:65d6bd51237024d2de21b8c4348941376f2606d53574c6e80d15f124d85adf56",
+  "delivered_fields_hash": null,
+  "tokens_in": 190,
+  "tokens_out": 39
+}

@@ -6,9 +6,9 @@ venv/
 .env
 *.db
 cedx.db
+# out/ is written at runtime — never commit pre-generated outputs (kit rule).
 out/*
 !out/.gitkeep
-transcripts/*
-!transcripts/.gitkeep
+# transcripts/ ARE committed — they are the offline replay source (kit requirement).
 .pytest_cache/
 .DS_Store

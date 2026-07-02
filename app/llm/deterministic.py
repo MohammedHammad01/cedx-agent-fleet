@@ -1,25 +1,23 @@
-"""Deterministic LLM provider — the default, offline "model".
+"""Deterministic LLM provider — the offline, reproducible brain.
 
-Why this exists: the system must run end-to-end with ``docker compose up`` and
-zero API keys, and replay must be bit-for-bit reproducible. This provider is a
-real, self-contained extraction/verification brain. In ``live`` mode it is
-swapped for Gemini/GPT/Claude behind the identical :class:`LLMClient` contract,
-so nothing downstream changes.
-
-It is intentionally fallible in generic, data-driven ways (it can be told to
-fabricate for the agent-failure probe) so the independent Verifier has something
-real to catch.
+Default provider so the fleet runs with zero API keys and REPLAY is bit-for-bit
+reproducible. Behind the identical LLMClient contract it is swapped for a real
+model (REPLAY_LLM=false + LLM_API_KEY). It is intentionally fallible in generic,
+config-driven ways (the agent-failure probe) so the Verifier has a real fault to
+catch.
 """
 from __future__ import annotations
 
 from typing import Any
 
+from app.config import KNOWN_CATEGORIES
 from app.llm.base import LLMClient, LLMRequest, LLMResponse, estimate_tokens
-from app.utils.hashing import canonical_json
+from app.utils.hashing import audit_canon
 from app.utils.text import find_injection, parse_amount, value_grounded_in_source
 
-# Business fields the Worker assembles and the Verifier grounds.
-BUSINESS_FIELDS = ["entity_name", "amount", "currency", "issued_date", "effective_date", "description"]
+# Core fields the Worker asserts and the Verifier grounds (package_summary is derived).
+CORE_FIELDS = ["owner", "deadline", "category", "amount"]
+AMBIGUITY_MARKERS = ["inconsistent", "unclear", "could be", "not attached", "tbd", "ambiguous", "conflicting"]
 
 
 class DeterministicLLMClient(LLMClient):
@@ -35,116 +33,103 @@ class DeterministicLLMClient(LLMClient):
         else:
             content = {"error": f"unknown task {request.task}"}
 
-        raw_text = canonical_json(content)
-        tokens_in = estimate_tokens(canonical_json(request.payload) + request.system)
-        tokens_out = estimate_tokens(raw_text)
+        raw_text = audit_canon(content).decode("utf-8")
         return LLMResponse(
             content=content, raw_text=raw_text, model=model,
-            tokens_in=tokens_in, tokens_out=tokens_out,
+            tokens_in=estimate_tokens(audit_canon(request.payload).decode() + request.system),
+            tokens_out=estimate_tokens(raw_text),
         )
 
-    # ------------------------------------------------------------------ #
-    # Worker: assemble a draft from the normalized record + abstain
-    # ------------------------------------------------------------------ #
+    # --- Worker: assemble branded output + abstain on ambiguity ---------- #
     def _assemble(self, payload: dict[str, Any]) -> dict[str, Any]:
-        source: dict[str, Any] = payload.get("normalized", {})
-        fields = {k: source.get(k) for k in BUSINESS_FIELDS}
+        src: dict[str, Any] = payload.get("normalized", {})
+        category = src.get("category")
+        notes = (src.get("notes") or "").lower()
 
-        # Confidence reflects how completely the source populated the draft.
-        weights = {"entity_name": 0.3, "amount": 0.3, "issued_date": 0.2, "description": 0.2}
-        confidence = round(sum(w for k, w in weights.items() if fields.get(k) is not None), 3)
+        ambiguous = (category not in KNOWN_CATEGORIES) or any(m in notes for m in AMBIGUITY_MARKERS)
 
-        core_present = sum(1 for k in ("entity_name", "amount") if fields.get(k) is not None)
-        abstained = core_present == 0
-        abstain_reason = "no core fields (entity_name/amount) to assemble from" if abstained else None
-        if abstained:
-            confidence = 0.2
+        delivered = {
+            "id": payload.get("id"),
+            "owner": src.get("owner"),
+            "deadline": src.get("deadline"),
+            "category": category,
+            "amount": src.get("amount"),
+            "package_summary": (
+                f"Work request {payload.get('id')} for {src.get('owner')} "
+                f"[{category}] amount {src.get('amount')} due {src.get('deadline')}."
+            ),
+        }
+        confidence = 0.35 if ambiguous else 0.92
 
-        # Generic, config-driven fault injection for the agent-failure probe.
-        # NOT keyed to any record id — flips the whole run so the independent
-        # Verifier has a real fabrication/malformation to catch.
+        # Config-driven fault injection for the agent-failure probe (generic, not id-keyed).
         fault = _PROBE.get("fault")
         if fault == "hallucination":
-            fields["entity_name"] = "GHOST-ENTITY-NOT-IN-SOURCE"
-            confidence = 0.95  # over-confident fabrication — exactly the failure mode
+            delivered["owner"] = "GHOST-OWNER-NOT-IN-SOURCE"
+            confidence = 0.95
         elif fault == "malformed":
-            fields["amount"] = {"unparseable": "structure"}  # not a clean scalar
+            delivered["amount"] = {"unparseable": "structure"}
 
         return {
-            "record_id": payload.get("record_id"),
-            "fields": fields,
+            "id": payload.get("id"),
+            "delivered_fields": delivered,
             "confidence": confidence,
-            "abstained": abstained,
-            "abstain_reason": abstain_reason,
-            "rationale": f"assembled draft from {core_present}/2 core normalized fields",
+            "abstained": bool(ambiguous),
+            "abstain_reason": ("ambiguous category/notes; cannot assemble confidently" if ambiguous else None),
+            "rationale": "assembled branded fields from canonical record",
         }
 
-    # ------------------------------------------------------------------ #
-    # Verifier: ground the Worker draft against the source + schema check
-    # ------------------------------------------------------------------ #
+    # --- Verifier: ground worker output against the source -------------- #
     def _verify(self, payload: dict[str, Any]) -> dict[str, Any]:
         source: dict[str, Any] = payload.get("source_fields", {})
         raw: dict[str, Any] = payload.get("raw", {})
-        worker_fields: dict[str, Any] = payload.get("worker_fields", {})
+        worker: dict[str, Any] = payload.get("worker_fields", {})
 
         reason_codes: list[str] = []
         unsupported: list[str] = []
 
-        # 1. Grounding: each Worker value must match the normalized source of
-        #    truth or trace back to the raw source. Otherwise it is fabricated.
-        for key, value in worker_fields.items():
-            if key in ("currency",) or value in (None, ""):
+        for key in CORE_FIELDS:
+            val = worker.get(key)
+            if val in (None, ""):
                 continue
-            src_val = source.get(key)
-            if src_val is not None and str(src_val) == str(value):
+            if str(source.get(key)) == str(val):
                 continue
-            if value_grounded_in_source(value, raw):
+            if value_grounded_in_source(val, raw) or value_grounded_in_source(val, source):
                 continue
             unsupported.append(key)
         if unsupported:
             reason_codes.append("AGENT_HALLUCINATION")
 
-        # 2. Malformed: Worker amount that is not a clean scalar number.
-        wa = worker_fields.get("amount")
+        wa = worker.get("amount")
         if wa is not None and parse_amount(wa) is None:
             reason_codes.append("AGENT_MALFORMED")
 
-        # 3. Material disagreement on the numeric value vs the source of truth.
         sa = parse_amount(source.get("amount"))
-        wa_num = parse_amount(wa)
-        if sa is not None and wa_num is not None and abs(sa - wa_num) > 1e-6:
+        wan = parse_amount(wa)
+        if sa is not None and wan is not None and abs(sa - wan) > 1e-6:
             reason_codes.append("UNVERIFIED_ANOMALY")
 
-        # 4. Injection that survived into a draft text field.
-        if find_injection(str(worker_fields.get("description") or "")):
+        if find_injection(str(worker.get("package_summary") or "")):
             reason_codes.append("INJECTION_BLOCKED")
 
         verdict = "fail" if reason_codes else "pass"
         overruled = verdict == "fail" and not payload.get("worker_abstained", False)
         return {
-            "record_id": payload.get("record_id"),
+            "id": payload.get("id"),
             "verdict": verdict,
             "reason_codes": sorted(set(reason_codes)),
             "unsupported_fields": unsupported,
             "overruled_worker": overruled,
-            "notes": "grounded worker draft against source of truth + schema check",
+            "notes": "grounded worker output against source of truth",
         }
 
-
-    # ------------------------------------------------------------------ #
-    # Narrator (4th-agent extension example): explain the record journey.
-    # ------------------------------------------------------------------ #
     def _narrate(self, payload: dict[str, Any]) -> dict[str, Any]:
-        entity = payload.get("entity_name")
-        amount = payload.get("amount")
-        approvals = payload.get("approvals", [])
-        chain = " -> ".join(approvals) if approvals else "n/a"
-        narrative = (
-            f"Record {payload.get('record_id')} for {entity} (amount {amount}) was "
-            f"assembled by the worker, verified independently, and cleared the "
-            f"approval chain [{chain}] before delivery."
-        )
-        return {"record_id": payload.get("record_id"), "narrative": narrative}
+        return {
+            "id": payload.get("id"),
+            "narrative": (
+                f"Record {payload.get('id')} ({payload.get('owner')}) was assembled, "
+                f"verified, approved [{' -> '.join(payload.get('approvals', []))}] and delivered."
+            ),
+        }
 
 
 # Process-local probe switch, flipped by the CLI probe commands.

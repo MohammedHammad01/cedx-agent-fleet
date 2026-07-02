@@ -1,0 +1,49 @@
+{
+  "agent": "verifier",
+  "model": "gpt-4o",
+  "prompt_version": "verifier-v1",
+  "request": {
+    "agent": "verifier",
+    "task": "verifier.verify",
+    "prompt_version": "verifier-v1",
+    "payload": {
+      "id": "REC-019",
+      "source_fields": {
+        "owner": "s.haque",
+        "deadline": "2026-07-27",
+        "category": "ONBOARDING",
+        "amount": 4850.0
+      },
+      "raw": {
+        "id": "REC-019",
+        "owner": "s.haque",
+        "deadline": "2026-07-27",
+        "category": "ONBOARDING",
+        "notes": "Onboarding pack complete.",
+        "version": 1,
+        "amount": 4850
+      },
+      "worker_fields": {
+        "id": "REC-019",
+        "owner": "s.haque",
+        "deadline": "2026-07-27",
+        "category": "ONBOARDING",
+        "amount": 4850.0,
+        "package_summary": "Work request REC-019 for s.haque [ONBOARDING] amount 4850.0 due 2026-07-27."
+      },
+      "worker_abstained": false
+    }
+  },
+  "response": {
+    "id": "REC-019",
+    "verdict": "pass",
+    "reason_codes": [],
+    "unsupported_fields": [],
+    "overruled_worker": false,
+    "notes": "grounded worker output against source of truth"
+  },
+  "response_hash": "sha256:1c01862e002d93188d48fe9d11e9b0917bbd802bb226b2af908ad1de83cd78e4",
+  "delivered_fields_hash": null,
+  "tokens_in": 194,
+  "tokens_out": 39
+}

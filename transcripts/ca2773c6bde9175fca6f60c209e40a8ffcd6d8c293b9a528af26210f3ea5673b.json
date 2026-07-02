@@ -1,0 +1,40 @@
+{
+  "agent": "worker",
+  "model": "gpt-4o-mini",
+  "prompt_version": "worker-v1",
+  "request": {
+    "agent": "worker",
+    "task": "worker.assemble",
+    "prompt_version": "worker-v1",
+    "payload": {
+      "id": "REC-020",
+      "normalized": {
+        "owner": "t.novak",
+        "deadline": "2026-08-02",
+        "category": "REPORT",
+        "amount": 5250.0,
+        "notes": "Monthly figures.",
+        "version": 1
+      }
+    }
+  },
+  "response": {
+    "id": "REC-020",
+    "delivered_fields": {
+      "id": "REC-020",
+      "owner": "t.novak",
+      "deadline": "2026-08-02",
+      "category": "REPORT",
+      "amount": 5250.0,
+      "package_summary": "Work request REC-020 for t.novak [REPORT] amount 5250.0 due 2026-08-02."
+    },
+    "confidence": 0.92,
+    "abstained": false,
+    "abstain_reason": null,
+    "rationale": "assembled branded fields from canonical record"
+  },
+  "response_hash": "sha256:ca2773c6bde9175fca6f60c209e40a8ffcd6d8c293b9a528af26210f3ea5673b",
+  "delivered_fields_hash": "sha256:08c12d0482bea5f2f7700fa5fd46bcac58cd8f651b23cb8f2d065bff81a43d9b",
+  "tokens_in": 94,
+  "tokens_out": 85
+}

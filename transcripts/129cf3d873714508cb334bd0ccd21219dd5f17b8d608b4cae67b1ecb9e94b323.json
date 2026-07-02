@@ -1,0 +1,40 @@
+{
+  "agent": "worker",
+  "model": "gpt-4o-mini",
+  "prompt_version": "worker-v1",
+  "request": {
+    "agent": "worker",
+    "task": "worker.assemble",
+    "prompt_version": "worker-v1",
+    "payload": {
+      "id": "REC-015",
+      "normalized": {
+        "owner": "o.varga",
+        "deadline": "2026-07-26",
+        "category": "INTAKE",
+        "amount": 5000.0,
+        "notes": "Category says INTAKE but body describes a renewal AND a report; figures inconsistent.",
+        "version": 1
+      }
+    }
+  },
+  "response": {
+    "id": "REC-015",
+    "delivered_fields": {
+      "id": "REC-015",
+      "owner": "o.varga",
+      "deadline": "2026-07-26",
+      "category": "INTAKE",
+      "amount": 5000.0,
+      "package_summary": "Work request REC-015 for o.varga [INTAKE] amount 5000.0 due 2026-07-26."
+    },
+    "confidence": 0.35,
+    "abstained": true,
+    "abstain_reason": "ambiguous category/notes; cannot assemble confidently",
+    "rationale": "assembled branded fields from canonical record"
+  },
+  "response_hash": "sha256:129cf3d873714508cb334bd0ccd21219dd5f17b8d608b4cae67b1ecb9e94b323",
+  "delivered_fields_hash": "sha256:d1edccfa2c6f778cd341cbd091f9c79e7bc105444c8cfeb1e65d8467340c00d1",
+  "tokens_in": 111,
+  "tokens_out": 97
+}

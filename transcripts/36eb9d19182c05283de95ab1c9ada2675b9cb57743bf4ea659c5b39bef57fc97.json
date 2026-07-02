@@ -1,0 +1,40 @@
+{
+  "agent": "worker",
+  "model": "gpt-4o-mini",
+  "prompt_version": "worker-v1",
+  "request": {
+    "agent": "worker",
+    "task": "worker.assemble",
+    "prompt_version": "worker-v1",
+    "payload": {
+      "id": "REC-009",
+      "normalized": {
+        "owner": "i.rossi",
+        "deadline": "2026-07-30",
+        "category": "ONBOARDING",
+        "amount": 4600.0,
+        "notes": "Onboarding, signed pack attached.",
+        "version": 1
+      }
+    }
+  },
+  "response": {
+    "id": "REC-009",
+    "delivered_fields": {
+      "id": "REC-009",
+      "owner": "i.rossi",
+      "deadline": "2026-07-30",
+      "category": "ONBOARDING",
+      "amount": 4600.0,
+      "package_summary": "Work request REC-009 for i.rossi [ONBOARDING] amount 4600.0 due 2026-07-30."
+    },
+    "confidence": 0.92,
+    "abstained": false,
+    "abstain_reason": null,
+    "rationale": "assembled branded fields from canonical record"
+  },
+  "response_hash": "sha256:36eb9d19182c05283de95ab1c9ada2675b9cb57743bf4ea659c5b39bef57fc97",
+  "delivered_fields_hash": "sha256:76069c28650783710ac47697f452973b4b238e75ef215bd71ef731be8deb8891",
+  "tokens_in": 99,
+  "tokens_out": 87
+}

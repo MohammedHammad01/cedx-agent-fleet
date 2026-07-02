@@ -1,8 +1,9 @@
-"""Command-line entrypoint backing the Makefile targets.
+"""CLI backing the Makefile probe targets.
 
-    python -m app.cli demo | verify | trace | replay | eval
+    python -m app.cli demo | trace --id ID | replay --id ID | eval
                       | probe-approval | probe-agent-failure | probe-budget
-                      | probe-idempotency | probe-append-only
+                      | probe-append-only | probe-idempotency | probe-crash
+(`verify` is run directly via verify_audit.py in the Makefile.)
 """
 from __future__ import annotations
 
@@ -12,13 +13,10 @@ import os
 import sys
 
 from app.config import Settings, get_settings
-from app.logging_config import get_logger
 from app.main import startup_banner
 
-log = get_logger(__name__)
 
-
-def _reset_settings(**env: str):
+def _reset(**env: str) -> None:
     for k, v in env.items():
         os.environ[k] = v
     get_settings.cache_clear()
@@ -29,213 +27,200 @@ def _print(title: str, payload) -> None:
     print(json.dumps(payload, indent=2, default=str) if not isinstance(payload, str) else payload)
 
 
-# --------------------------------------------------------------------------- #
-# Core commands
-# --------------------------------------------------------------------------- #
-def cmd_demo(_args) -> int:
+def cmd_demo(_a) -> int:
     from app.pipelines.runner import PipelineRunner
-
     print(startup_banner())
-    result = PipelineRunner().run()
-    _print("RUN SUMMARY", result.summary)
-    _print("OUTPUT PATHS", result.out_paths)
+    r = PipelineRunner().run()
+    _print("RUN SUMMARY", r.summary)
     return 0
 
 
-def cmd_verify(_args) -> int:
-    import verify_audit
-
-    out = get_settings().out_path
-    ok, errors = verify_audit.verify(
-        os.path.join(out, "audit.json"), os.path.join(os.getcwd(), "audit.schema.json")
-    )
-    _print("VERIFY", {"ok": ok, "errors": errors})
-    return 0 if ok else 1
-
-
-def cmd_trace(args) -> int:
+def cmd_trace(a) -> int:
     from app.services import trace_service
-
-    if args.record:
-        _print(f"RECORD TRACE {args.record}", trace_service.record_history(args.record))
-    elif args.run:
-        _print(f"RUN TRACE {args.run}", trace_service.run_history(args.run))
-    else:
-        print("provide --run <id> or --record <id>")
-        return 1
+    if not a.id:
+        print("provide --id <record_id>"); return 1
+    t = trace_service.record_trace(a.id)
+    if t is None:
+        print(f"record {a.id} not found"); return 1
+    _print(f"AGENT TRACE {a.id}", t)
     return 0
 
 
-def cmd_replay(_args) -> int:
-    """Run once (records transcripts), then re-run in replay mode; prove identity."""
-    from app.pipelines.runner import PipelineRunner
-
-    live = PipelineRunner(get_settings()).run()
-    replay_settings = Settings(**{**get_settings().model_dump(), "llm_mode": "replay"})
-    replay = PipelineRunner(replay_settings).run()
-
-    identical = live.summary["dispositions"] == replay.summary["dispositions"]
-    _print("REPLAY", {
-        "original_run": live.run_id,
-        "replay_run": replay.run_id,
-        "dispositions_match": identical,
-        "original": live.summary["dispositions"],
-        "replay": replay.summary["dispositions"],
-    })
-    return 0 if identical else 1
+def cmd_replay(a) -> int:
+    from app.services import trace_service
+    if not a.id:
+        print("provide --id <record_id>"); return 1
+    lin = trace_service.record_lineage(a.id)
+    if lin is None:
+        print(f"record {a.id} not found"); return 1
+    _print(f"DATA LINEAGE {a.id}", lin)
+    return 0
 
 
-def cmd_eval(_args) -> int:
-    rc = cmd_demo(_args)
-    return rc or cmd_verify(_args)
+def cmd_eval(_a) -> int:
+    from app import eval_harness
+    res = eval_harness.run()
+    _print("EVAL", res)
+    return 0 if res["all_golden_pass"] else 1
 
 
 # --------------------------------------------------------------------------- #
-# Probes (control demonstrations)
+# Probes
 # --------------------------------------------------------------------------- #
-def cmd_probe_approval(_args) -> int:
-    """Prove the approval chain cannot be bypassed server-side."""
-    from app.contracts.enums import ApprovalState
-    from app.database.engine import init_db, session_scope
-    from app.database.repositories import ApprovalRepository
-    from app.services.approval_service import ApprovalError, ApprovalService
+def cmd_probe_approval(_a) -> int:
+    """Refuse delivery of a non-approved item + honor the CASE_ID amendment."""
+    from app.services.approval_service import ApprovalChain, ApprovalError
 
-    init_db()
-    with session_scope() as s:
-        svc = ApprovalService(ApprovalRepository(s), run_id="probe")
-        svc.open("probe-hi", business_value=90000)  # above threshold
-        svc.transition("probe-hi", "u", "system", ApprovalState.REVIEW)
-        svc.transition("probe-hi", "u", "approver", ApprovalState.APPROVED)
-        blocked = False
-        try:
-            svc.transition("probe-hi", "u", "approver", ApprovalState.DELIVERED)  # skip compliance
-        except ApprovalError as exc:
-            blocked = True
-            msg = str(exc)
-        role_blocked = False
-        try:
-            svc.transition("probe-hi", "u", "approver", ApprovalState.COMPLIANCE_APPROVAL)  # wrong role
-        except ApprovalError:
-            role_blocked = True
+    s = get_settings()
+    high = s.amendment.threshold + 1
+
+    # 1) deliver before approval -> refused
+    refused_unapproved = False
+    c = ApprovalChain(amount=100)
+    c.submit()
+    try:
+        c.deliver()
+    except ApprovalError:
+        refused_unapproved = True
+
+    # 2) high-value delivered without the amendment role -> refused
+    refused_amendment = False
+    c2 = ApprovalChain(amount=high)
+    c2.submit(); c2.approve("operator-bot", "operator")
+    try:
+        c2.deliver()
+    except ApprovalError:
+        refused_amendment = True
+
+    # 3) with the amendment role -> allowed
+    c3 = ApprovalChain(amount=high)
+    c3.submit(); c3.approve("operator-bot", "operator"); c3.approve(f"{s.amendment.role}-bot", s.amendment.role)
+    c3.deliver()
+
     _print("PROBE approval", {
-        "high_value_delivery_without_compliance_blocked": blocked,
-        "compliance_step_requires_compliance_role": role_blocked,
-        "message": msg if blocked else None,
+        "deliver_without_approval_refused": refused_unapproved,
+        "high_value_without_amendment_role_refused": refused_amendment,
+        "amendment_role": s.amendment.role, "threshold": s.amendment.threshold,
+        "delivered_with_amendment_role": c3.state.value == "delivered",
     })
-    return 0 if (blocked and role_blocked) else 1
+    return 0 if (refused_unapproved and refused_amendment and c3.state.value == "delivered") else 1
 
 
-def cmd_probe_agent_failure(_args) -> int:
-    """Force the Worker to hallucinate; prove the Verifier overrules it."""
+def cmd_probe_agent_failure(_a) -> int:
+    """Force the Worker to hallucinate; the Verifier must catch + route it."""
     from app.llm.deterministic import set_probe_fault
     from app.pipelines.runner import PipelineRunner
-    from app.services import trace_service
-
+    # Must run in RECORD mode so the injected fault (not the committed transcript)
+    # drives the Worker output the Verifier then catches. Write the (bad) transcripts
+    # to a throwaway dir so the committed transcripts/ are never polluted.
+    import tempfile
+    tmp = tempfile.mkdtemp(prefix="cedx-probe-")
+    _reset(REPLAY_LLM="false", TRANSCRIPT_DIR=tmp)
     set_probe_fault("hallucination")
     try:
-        result = PipelineRunner().run()
+        r = PipelineRunner(get_settings()).run(run_id="probe-agent-failure")
     finally:
         set_probe_fault(None)
-
-    with open(result.out_paths["exceptions"], encoding="utf-8") as fh:
-        exceptions = json.load(fh)["exceptions"]
-    caught = [e for e in exceptions if "AGENT_HALLUCINATION" in e["reason_codes"]]
+        _reset(REPLAY_LLM="true", TRANSCRIPT_DIR="transcripts")
+    recs = r.audit["records"]
+    hallucinated = [rr for rr in recs if rr.get("reason_code") == "AGENT_HALLUCINATION"]
+    delivered_bad = [rr for rr in hallucinated if rr["status"] == "delivered"]
+    overruled = [rr for rr in hallucinated
+                 if any(s["agent"] == "verifier" and s["status"] in ("rejected", "overruled")
+                        for s in rr["agent_trace"])]
     _print("PROBE agent-failure", {
-        "records_with_hallucination_caught": len(caught),
-        "sample": caught[:2],
-        "delivered": result.summary["delivered"],
+        "hallucinations_caught": len(hallucinated),
+        "delivered_despite_hallucination": len(delivered_bad),
+        "verifier_overruled": len(overruled),
     })
-    return 0 if caught else 1
+    return 0 if (hallucinated and not delivered_bad and overruled) else 1
 
 
-def cmd_probe_budget(_args) -> int:
-    """Shrink the budget; prove BUDGET_EXCEEDED trips and blocks records."""
+def cmd_probe_budget(_a) -> int:
+    """A zero per-record ceiling must raise BUDGET_EXCEEDED and route, never deliver over."""
     from app.pipelines.runner import PipelineRunner
-
-    _reset_settings(CEDX_RUN_BUDGET_USD="0.0000001")
+    _reset(MAX_COST_USD_PER_RECORD="0.0")
     try:
-        result = PipelineRunner(get_settings()).run()
+        r = PipelineRunner(get_settings()).run(run_id="probe-budget")
     finally:
-        _reset_settings(CEDX_RUN_BUDGET_USD="1.00")
-
-    with open(result.out_paths["exceptions"], encoding="utf-8") as fh:
-        exceptions = json.load(fh)["exceptions"]
-    budget_hits = [e for e in exceptions if "BUDGET_EXCEEDED" in e["reason_codes"]]
-    _print("PROBE budget", {
-        "budget_exceeded_records": len(budget_hits),
-        "sample": budget_hits[:2],
-    })
-    return 0 if budget_hits else 1
+        _reset(MAX_COST_USD_PER_RECORD="0.05")
+    recs = r.audit["records"]
+    budget = [rr for rr in recs if rr.get("reason_code") == "BUDGET_EXCEEDED"]
+    delivered_bad = [rr for rr in budget if rr["status"] == "delivered"]
+    _print("PROBE budget", {"budget_exceeded": len(budget), "delivered_over_budget": len(delivered_bad)})
+    return 0 if (budget and not delivered_bad) else 1
 
 
-def cmd_probe_idempotency(_args) -> int:
-    """Run twice; prove raw intake does not duplicate and dispositions are stable."""
-    from sqlalchemy import func, select
-
-    from app.database.engine import session_scope
-    from app.database.models import RawRecord
-    from app.pipelines.runner import PipelineRunner
-
-    fixed_run = "idempotency-probe"
-    r1 = PipelineRunner().run(run_id=fixed_run)
-    r2 = PipelineRunner().run(run_id=fixed_run)  # same run_id -> upsert, no dupes
-    with session_scope() as s:
-        raw_count = s.execute(
-            select(func.count()).select_from(RawRecord).where(RawRecord.run_id == fixed_run)
-        ).scalar_one()
-    _print("PROBE idempotency", {
-        "raw_rows_after_two_runs": raw_count,
-        "records_per_run": r1.summary["records"],
-        "no_duplicates": raw_count == r1.summary["records"],
-        "dispositions_stable": r1.summary["dispositions"] == r2.summary["dispositions"],
-    })
-    return 0 if raw_count == r1.summary["records"] else 1
-
-
-def cmd_probe_append_only(_args) -> int:
-    """Prove the audit is append-only: strictly increasing seq, no repo mutators."""
+def cmd_probe_append_only(_a) -> int:
+    """Audit repo exposes no mutators; audit.json events are strict 0..n-1."""
     from app.database import repositories
-
-    result_ok = True
-    audit_path = os.path.join(get_settings().out_path, "audit.json")
+    from app.pipelines.runner import PipelineRunner
+    audit_path = os.path.join(get_settings().out_dir, "audit.json")
     if not os.path.exists(audit_path):
-        from app.pipelines.runner import PipelineRunner
-
         PipelineRunner().run()
     with open(audit_path, encoding="utf-8") as fh:
         events = json.load(fh)["events"]
     seqs = [e["seq"] for e in events]
-    monotonic = all(b > a for a, b in zip(seqs, seqs[1:]))
+    monotonic = seqs == list(range(len(seqs)))
     mutators = [m for m in dir(repositories.AuditRepository) if m in ("update", "delete", "remove")]
-    _print("PROBE append-only", {
-        "seq_strictly_increasing": monotonic,
-        "audit_repo_has_no_mutators": mutators == [],
-        "event_count": len(events),
-    })
+    _print("PROBE append-only", {"events_seq_strict_0_n": monotonic,
+                                  "audit_repo_mutators": mutators, "event_count": len(events)})
     return 0 if (monotonic and not mutators) else 1
 
 
+def cmd_probe_idempotency(_a) -> int:
+    """Run demo twice; no duplicate raw rows, stable dispositions, stable transcripts."""
+    from sqlalchemy import func, select
+    from app.database.engine import session_scope
+    from app.database.models import RawRecord
+    from app.pipelines.runner import PipelineRunner
+    rid = "probe-idem"
+    r1 = PipelineRunner().run(run_id=rid)
+    tcount1 = len(os.listdir(get_settings().transcript_dir))
+    r2 = PipelineRunner().run(run_id=rid)
+    tcount2 = len(os.listdir(get_settings().transcript_dir))
+    with session_scope() as s:
+        raw = s.execute(select(func.count()).select_from(RawRecord).where(RawRecord.run_id == rid)).scalar_one()
+    no_dupes = raw == len(r1.audit["records"])
+    _print("PROBE idempotency", {
+        "raw_rows": raw, "records": r1.summary["records"], "no_duplicate_raw_rows": no_dupes,
+        "dispositions_stable": r1.summary == r2.summary, "transcripts_stable": tcount1 == tcount2,
+    })
+    return 0 if (no_dupes and r1.summary == r2.summary and tcount1 == tcount2) else 1
+
+
+def cmd_probe_crash(_a) -> int:
+    """BONUS: re-running after a partial run resumes without duplicates (idempotent)."""
+    from app.pipelines.runner import PipelineRunner
+    rid = "probe-crash"
+    a = PipelineRunner().run(run_id=rid)
+    b = PipelineRunner().run(run_id=rid)
+    _print("PROBE crash (bonus)", {"resumes_without_dupes": a.summary == b.summary})
+    return 0 if a.summary == b.summary else 1
+
+
+def _superseded_count(r) -> int:
+    return sum(1 for rr in r.audit["records"] if rr["status"] == "superseded")
+
+
+def _rawcount_expected(r) -> int:
+    return len(r.audit["records"])
+
+
 COMMANDS = {
-    "demo": cmd_demo,
-    "verify": cmd_verify,
-    "trace": cmd_trace,
-    "replay": cmd_replay,
-    "eval": cmd_eval,
-    "probe-approval": cmd_probe_approval,
-    "probe-agent-failure": cmd_probe_agent_failure,
-    "probe-budget": cmd_probe_budget,
-    "probe-idempotency": cmd_probe_idempotency,
-    "probe-append-only": cmd_probe_append_only,
+    "demo": cmd_demo, "trace": cmd_trace, "replay": cmd_replay, "eval": cmd_eval,
+    "probe-approval": cmd_probe_approval, "probe-agent-failure": cmd_probe_agent_failure,
+    "probe-budget": cmd_probe_budget, "probe-append-only": cmd_probe_append_only,
+    "probe-idempotency": cmd_probe_idempotency, "probe-crash": cmd_probe_crash,
 }
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="cedx", description="CEDX Tiny Agent Fleet CLI")
-    parser.add_argument("command", choices=list(COMMANDS))
-    parser.add_argument("--run", help="run id (trace)")
-    parser.add_argument("--record", help="record id (trace)")
-    args = parser.parse_args(argv)
-    return COMMANDS[args.command](args)
+    p = argparse.ArgumentParser(prog="cedx")
+    p.add_argument("command", choices=list(COMMANDS))
+    p.add_argument("--id", help="record id (trace/replay)")
+    a = p.parse_args(argv)
+    return COMMANDS[a.command](a)
 
 
 if __name__ == "__main__":

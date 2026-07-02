@@ -1,0 +1,40 @@
+{
+  "agent": "worker",
+  "model": "gpt-4o-mini",
+  "prompt_version": "worker-v1",
+  "request": {
+    "agent": "worker",
+    "task": "worker.assemble",
+    "prompt_version": "worker-v1",
+    "payload": {
+      "id": "REC-008",
+      "normalized": {
+        "owner": "h.iqbal",
+        "deadline": "2026-08-05",
+        "category": "REPORT",
+        "amount": 5000.0,
+        "notes": "Routine report.",
+        "version": 1
+      }
+    }
+  },
+  "response": {
+    "id": "REC-008",
+    "delivered_fields": {
+      "id": "REC-008",
+      "owner": "h.iqbal",
+      "deadline": "2026-08-05",
+      "category": "REPORT",
+      "amount": 5000.0,
+      "package_summary": "Work request REC-008 for h.iqbal [REPORT] amount 5000.0 due 2026-08-05."
+    },
+    "confidence": 0.92,
+    "abstained": false,
+    "abstain_reason": null,
+    "rationale": "assembled branded fields from canonical record"
+  },
+  "response_hash": "sha256:150e03a2fa6c75941b10a7d0d3397e239214e6d1391a05d2f252ca4e07388d1f",
+  "delivered_fields_hash": "sha256:f9b2c07ac987b9158af68ff736c81f9fddc3dde8efb88bfa055a872a09150e7c",
+  "tokens_in": 94,
+  "tokens_out": 85
+}
