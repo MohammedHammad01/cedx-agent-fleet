@@ -1,15 +1,13 @@
 """Approval state machine + CASE_ID amendment enforcement."""
 from __future__ import annotations
-
 import pytest
-
 from app.config import get_settings
 from app.services.approval_service import ApprovalChain, ApprovalError
-
+#all the exports are above and code below
 
 def test_deliver_requires_approval():
     c = ApprovalChain(amount=100)
-    c.submit()
+    c.submit() #with is similar as using
     with pytest.raises(ApprovalError):
         c.deliver()
 
